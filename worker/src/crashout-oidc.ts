@@ -47,14 +47,14 @@ async function discovery(env: Env): Promise<Discovery> {
   return d;
 }
 
-async function createTransaction(env: Env, purpose: 'legacy_claim' | 'sign_in', userId: string | null) {
+async function createTransaction(env: Env, purpose: 'legacy_claim' | 'sign_in', userId: string | null, browserChallenge: string | null) {
   const state = b64url(randomBytes(32));
   const nonce = b64url(randomBytes(32));
   const verifier = b64url(randomBytes(48));
   const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(verifier))));
   const t = now();
-  await env.DB.prepare('INSERT INTO crashout_oidc_transactions (state_hash,user_id,nonce_hash,code_verifier,purpose,created_at,expires_at) VALUES (?,?,?,?,?,?,?)')
-    .bind(await sha256Hex(state), userId, await sha256Hex(nonce), verifier, purpose, t, t + TX_TTL).run();
+  await env.DB.prepare('INSERT INTO crashout_oidc_transactions (state_hash,user_id,nonce_hash,code_verifier,purpose,created_at,expires_at,browser_challenge) VALUES (?,?,?,?,?,?,?,?)')
+    .bind(await sha256Hex(state), userId, await sha256Hex(nonce), verifier, purpose, t, t + TX_TTL, browserChallenge).run();
   return { state, nonce, challenge };
 }
 
@@ -62,10 +62,15 @@ export async function crashoutStart(c: RouteCtx): Promise<Response> {
   await rateLimit(c.env, `crashout-oidc-start:${clientIp(c.req)}`, 20, 600);
   const body = await readJson(c.req, 2048);
   const purpose = body.purpose === 'link' ? 'legacy_claim' : 'sign_in';
+  const browserChallenge = typeof body.browserChallenge === 'string' && /^[a-f0-9]{64}$/.test(body.browserChallenge) ? body.browserChallenge : null;
+  if (c.env.ENVIRONMENT !== 'development') {
+    if (purpose === 'legacy_claim') throw new HttpError(404, 'not_found');
+    if (!browserChallenge) throw new HttpError(400, 'browser_verification_required', 'Start sign-in again from Shyst.');
+  }
   const user = purpose === 'legacy_claim' ? await requireUser(c) : null;
   if (user && user.merged_into) throw new HttpError(409, 'account_unavailable');
   const d = await discovery(c.env);
-  const tx = await createTransaction(c.env, purpose, user?.id ?? null);
+  const tx = await createTransaction(c.env, purpose, user?.id ?? null, browserChallenge);
   const q = new URLSearchParams({
     client_id: oidcClientId(c.env),
     response_type: 'code',
@@ -79,12 +84,12 @@ export async function crashoutStart(c: RouteCtx): Promise<Response> {
   return json({ url: `${d.authorization_endpoint}?${q}`, expiresIn: TX_TTL / 1000 });
 }
 
-type Transaction = { user_id: string | null; nonce_hash: string; code_verifier: string; purpose: string };
+type Transaction = { user_id: string | null; nonce_hash: string; code_verifier: string; purpose: string; browser_challenge: string | null };
 async function consumeTransaction(env: Env, state: string): Promise<Transaction | null> {
   if (!/^[A-Za-z0-9_-]{40,64}$/.test(state)) return null;
   return env.DB.prepare(`UPDATE crashout_oidc_transactions SET consumed_at = ?
     WHERE state_hash = ? AND consumed_at IS NULL AND expires_at > ?
-    RETURNING user_id,nonce_hash,code_verifier,purpose`)
+    RETURNING user_id,nonce_hash,code_verifier,purpose,browser_challenge`)
     .bind(now(), await sha256Hex(state), now()).first<Transaction>();
 }
 
@@ -160,15 +165,15 @@ async function callCrashout(env: Env, path: 'claim-destination-identity' | 'reso
   return await res.json() as { linked?: boolean; external_player_id?: string | null };
 }
 
-async function putTicket(env: Env, userId: string): Promise<string> {
+async function putTicket(env: Env, userId: string, challenge: string | null): Promise<string> {
   const ticket = b64url(randomBytes(32));
   const t = now();
   await env.DB.prepare('INSERT INTO auth_flows (token_hash,kind,user_id,payload,created_at,expires_at) VALUES (?,?,?,?,?,?)')
-    .bind(await sha256Hex(ticket), 'session_ticket', userId, null, t, t + TICKET_TTL).run();
+    .bind(await sha256Hex(ticket), 'session_ticket', userId, 'network:' + (challenge ?? 'fixture'), t, t + TICKET_TTL).run();
   return ticket;
 }
 
-async function finishSignIn(c: RouteCtx, subject: string, idToken: string, nonce: string): Promise<Response> {
+async function finishSignIn(c: RouteCtx, subject: string, idToken: string, nonce: string, challenge: string | null): Promise<Response> {
   const mapping = await callCrashout(c.env, 'resolve-destination-identity', { game_key: 'shyst', crashout_user_id: subject });
   let user: UserRow | null = null;
   if (mapping.linked && mapping.external_player_id) {
@@ -193,7 +198,7 @@ async function finishSignIn(c: RouteCtx, subject: string, idToken: string, nonce
     user = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first<UserRow>();
   }
   if (!user) throw new HttpError(500, 'shyst_account_creation_failed');
-  const ticket = await putTicket(c.env, user.id);
+  const ticket = await putTicket(c.env, user.id, challenge);
   return redirect(`${c.env.APP_URL.replace(/\/$/, '')}/auth#crashout-ticket=${encodeURIComponent(ticket)}`);
 }
 
@@ -202,7 +207,7 @@ export async function crashoutCallback(c: RouteCtx): Promise<Response> {
   const state = q.get('state') ?? '';
   const tx = await consumeTransaction(c.env, state);
   const app = c.env.APP_URL.replace(/\/$/, '');
-  if (!tx) return redirect(`${app}/auth?crashout=expired`);
+  if (!tx || (c.env.ENVIRONMENT !== 'development' && (tx.purpose !== 'sign_in' || !tx.browser_challenge))) return redirect(`${app}/auth?crashout=expired`);
   const back = tx.purpose === 'legacy_claim' ? `${app}/settings?crashout=` : `${app}/auth?crashout=`;
   if (q.get('error')) return redirect(back + (q.get('error') === 'access_denied' ? 'denied' : 'failed'));
   const code = q.get('code');
@@ -224,7 +229,7 @@ export async function crashoutCallback(c: RouteCtx): Promise<Response> {
       });
       return redirect(`${app}/settings?crashout=${result.linked ? 'linked' : 'linked'}`);
     }
-    return await finishSignIn(c, subject, idToken, claims.nonce);
+    return await finishSignIn(c, subject, idToken, claims.nonce, tx.browser_challenge);
   } catch (e) {
     console.error('CRASHOUT OIDC callback failed:', e instanceof Error ? e.message : 'unknown');
     return redirect(back + 'failed');
@@ -235,12 +240,14 @@ export async function crashoutExchange(c: RouteCtx): Promise<Response> {
   await rateLimit(c.env, `crashout-oidc-exchange:${clientIp(c.req)}`, 30, 600);
   const body = await readJson(c.req, 2048);
   if (typeof body.ticket !== 'string' || !/^[A-Za-z0-9_-]{40,64}$/.test(body.ticket)) throw new HttpError(400, 'invalid_ticket');
+  const proof = typeof body.browserVerifier === 'string' && /^[a-f0-9]{64}$/.test(body.browserVerifier) ? await sha256Hex(body.browserVerifier) : null;
+  if (!proof && c.env.ENVIRONMENT !== 'development') throw new HttpError(410, 'ticket_expired', 'That CrashØut Network sign-in expired. Start again.');
   const row = await c.env.DB.prepare(`UPDATE auth_flows SET used_at = ?
-    WHERE token_hash = ? AND kind = 'session_ticket' AND used_at IS NULL AND expires_at > ?
+    WHERE token_hash = ? AND kind = 'session_ticket' AND payload = ? AND used_at IS NULL AND expires_at > ?
     RETURNING user_id`)
-    .bind(now(), await sha256Hex(body.ticket), now()).first<{ user_id: string | null }>();
+    .bind(now(), await sha256Hex(body.ticket), 'network:' + (proof ?? 'fixture'), now()).first<{ user_id: string | null }>();
   const user = row?.user_id ? await c.env.DB.prepare('SELECT * FROM users WHERE id = ? AND merged_into IS NULL').bind(row.user_id).first<UserRow>() : null;
   if (!user) throw new HttpError(410, 'ticket_expired', 'That CRASHOUT sign-in expired. Start again.');
-  const token = await createSession(c.env, user.id, c.req.headers.get('user-agent'));
+  const token = await createSession(c.env, user.id, c.req.headers.get('user-agent'), true);
   return json({ token, user: publicUser(user) });
 }

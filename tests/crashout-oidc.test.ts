@@ -97,8 +97,8 @@ after(async () => {
   await new Promise<void>((resolve, reject) => mock.close((error) => error ? reject(error) : resolve()));
 });
 
-async function authorize(purpose: 'link' | 'sign_in', player?: Client) {
-  const start = await (player ?? new Client(server.url, 'oidc-anon')).api('POST', '/api/auth/crashout/start', { purpose });
+async function authorize(purpose: 'link' | 'sign_in', player?: Client, browserChallenge?: string) {
+  const start = await (player ?? new Client(server.url, 'oidc-anon')).api('POST', '/api/auth/crashout/start', { purpose, browserChallenge });
   assert.equal(start.status, 200, JSON.stringify(start.data));
   const authUrl = new URL(start.data.url);
   assert.equal(authUrl.searchParams.get('client_id'), CLIENT_ID);
@@ -160,6 +160,33 @@ describe('CRASHOUT OIDC staging flow', () => {
     assert.equal(exchange.status, 200, JSON.stringify(exchange.data));
     assert.equal(exchange.data.user.id, originalId);
     assert.equal(claims.length, 1, 'returning login must not create another identity claim');
+  });
+
+  test('production rejects legacy routes, old sessions and OAuth tickets from another tab', async () => {
+    const legacy = await Client.register(server.url, 'legacyproduction');
+    const before = server.env.ENVIRONMENT;
+    const verifier = 'a'.repeat(64);
+    const challenge = createHash('sha256').update(verifier).digest('hex');
+    server.env.ENVIRONMENT = 'production';
+    try {
+      for (const path of ['register', 'login', 'telegram', 'discord/start', 'discord/exchange', 'discord/complete']) {
+        assert.equal((await legacy.api('POST', '/api/auth/' + path, {})).status, 404);
+      }
+      assert.equal((await legacy.api('POST', '/api//auth//login', {})).status, 404);
+      assert.equal((await legacy.api('GET', '/api/me')).status, 401);
+      assert.equal((await legacy.api('POST', '/api/auth/crashout/start', { purpose: 'link' })).status, 404);
+      assert.equal((await legacy.api('POST', '/api/auth/crashout/start', { purpose: 'sign_in' })).status, 400);
+      const result = await authorize('sign_in', undefined, challenge);
+      const ticket = new URL(result.location).hash.split('crashout-ticket=')[1];
+      const client = new Client(server.url, 'oauth-production');
+      assert.equal((await client.api('POST', '/api/auth/crashout/exchange', { ticket, browserVerifier: 'b'.repeat(64) })).status, 410);
+      const exchange = await client.api('POST', '/api/auth/crashout/exchange', { ticket, browserVerifier: verifier });
+      assert.equal(exchange.status, 200, JSON.stringify(exchange.data));
+      assert.equal(exchange.data.user.id, mappedPlayerId);
+      assert.equal((await client.api('POST', '/api/auth/crashout/exchange', { ticket, browserVerifier: verifier })).status, 410);
+    } finally {
+      server.env.ENVIRONMENT = before;
+    }
   });
 
   test('links only the authenticated existing SHYST player and preserves its id', async () => {
