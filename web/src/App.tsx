@@ -1,3 +1,4 @@
+import { localAuthFixtures } from './lib/local-auth-fixtures';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { RouterProvider, match, navigate, useLocation } from './lib/router';
 import { get, post, setSession, useSession, updateUser, type ApiError } from './lib/api';
@@ -23,13 +24,13 @@ import { AdminScreen } from './screens/AdminScreen';
 import { BotLabScreen } from './screens/BotLabScreen';
 import { NotFound } from './screens/NotFound';
 
-type R = { pattern: string; render: (p: Record<string, string>) => ReactNode; shell?: boolean; public?: boolean };
+type R = { pattern: string; render: (p: Record<string, string>) => ReactNode; shell?: boolean; public?: boolean; fixture?: boolean };
 
 const ROUTES: R[] = [
   { pattern: '/', render: () => <HubScreen />, shell: true },
   { pattern: '/auth', render: () => <AuthScreen />, public: true },
-  { pattern: '/auth/discord', render: () => <DiscordScreen />, public: true },
-  { pattern: '/connect/crashout', render: () => <CrashoutLinkChoice />, public: true },
+  { pattern: '/auth/discord', render: () => <DiscordScreen />, public: true, fixture: true },
+  { pattern: '/connect/crashout', render: () => <CrashoutLinkChoice />, public: true, fixture: true },
   { pattern: '/join', render: () => <JoinScreen />, shell: true },
   { pattern: '/j/:code', render: (p) => <InviteScreen code={p.code} />, shell: true, public: true },
   { pattern: '/sponsor', render: () => <SponsorScreen />, shell: true },
@@ -45,7 +46,7 @@ const ROUTES: R[] = [
   { pattern: '/p/:tag', render: (p) => <ProfileScreen tag={p.tag} />, shell: true },
   { pattern: '/settings', render: () => <SettingsScreen />, shell: true },
   { pattern: '/admin', render: () => <AdminScreen />, shell: true },
-  { pattern: '/admin/bots', render: () => <BotLabScreen />, shell: true },
+  { pattern: '/admin/bots', render: () => <BotLabScreen />, shell: true, fixture: true },
 ];
 
 function useUnread(signedIn: boolean, path: string) {
@@ -146,7 +147,7 @@ function Routes() {
   // the SHYST web server or included in HTTP referrers. Move it to tab-scoped
   // storage before the protected-route redirect can replace the URL.
   const fragment = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-  const incomingLinkToken = fragment.get('crashout_link');
+  const incomingLinkToken = localAuthFixtures ? fragment.get('crashout_link') : null;
   if (incomingLinkToken && /^[a-f0-9]{64}$/.test(incomingLinkToken)) {
     try {
       sessionStorage.setItem('crashout.link.token', incomingLinkToken);
@@ -159,7 +160,7 @@ function Routes() {
   }
 
   useEffect(() => {
-    if (!session) return;
+    if (!localAuthFixtures || !session) return;
     let token = '';
     try { token = sessionStorage.getItem('crashout.link.token') ?? ''; } catch { return; }
     if (!token) return;
@@ -202,6 +203,7 @@ function Routes() {
   if (booting) return <Loading label="Opening SHYST in Telegram" />;
 
   for (const r of ROUTES) {
+    if (r.fixture && !localAuthFixtures) continue;
     const params = match(r.pattern, path);
     if (!params) continue;
     if (!r.public && !session) {

@@ -1,3 +1,4 @@
+import { localAuthFixtures } from '../lib/local-auth-fixtures';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, post, setSession, useSession, type User } from '../lib/api';
 import { navigate, useLocation } from '../lib/router';
@@ -14,7 +15,14 @@ import s from './screens.module.css';
 export function AuthScreen() {
   const session = useSession();
   const { search } = useLocation();
-  const next = search.get('next') || '/';
+  const rawNext = search.get('next');
+  const [next] = useState(() => {
+    try {
+      const saved = window.location.hash.includes('crashout-ticket=') ? sessionStorage.getItem('network.next') : null;
+      const candidate = rawNext || saved || '/';
+      return candidate.startsWith('/') && !candidate.startsWith('//') && !candidate.includes('\\') ? candidate : '/';
+    } catch { return '/'; }
+  });
   const crashoutResult = search.get('crashout');
   useEffect(() => {
     if (!crashoutResult) return;
@@ -37,7 +45,13 @@ export function AuthScreen() {
     const match = window.location.hash.match(/(?:^#|&)crashout-ticket=([A-Za-z0-9_-]{40,64})/);
     if (!match) return;
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
-    void post<{ token: string; user: User }>('/api/auth/crashout/exchange', { ticket: match[1] })
+    let browserVerifier: string | null = null;
+    try {
+      browserVerifier = sessionStorage.getItem('network.proof');
+      sessionStorage.removeItem('network.proof');
+      sessionStorage.removeItem('network.next');
+    } catch { /* Local fixtures can run without tab storage. */ }
+    void post<{ token: string; user: User }>('/api/auth/crashout/exchange', { ticket: match[1], browserVerifier })
       .then((r) => { setSession({ token: r.token, user: r.user }); navigate(next, { replace: true }); })
       .catch((e) => toast((e as ApiError).message, 'error'));
   }, []);
@@ -80,6 +94,22 @@ export function AuthScreen() {
   const fieldErr = (f: string) => (err && err.field === f ? err.message : null);
   const p = providers.data;
   const discordNote = DISCORD_RESULT[search.get('discord') ?? ''];
+  async function startNetworkSignIn() {
+    setCrashoutBusy(true);
+    try {
+      const hex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+      const browserVerifier = hex(crypto.getRandomValues(new Uint8Array(32)));
+      const browserChallenge = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(browserVerifier))));
+      sessionStorage.setItem('network.proof', browserVerifier);
+      sessionStorage.setItem('network.next', next);
+      const r = await post<{ url: string }>('/api/auth/crashout/start', { purpose: 'sign_in', browserChallenge });
+      window.location.assign(r.url);
+    } catch (error) {
+      toast((error as ApiError).message || 'CrashØut Network sign-in could not start.', 'error');
+      setCrashoutBusy(false);
+    }
+  }
+
   const linkingDiscord = !!search.get('discordPending');
 
   return (
@@ -101,7 +131,18 @@ export function AuthScreen() {
           </li>
         </ul>
       </div>
-      <form className={s.authForm} onSubmit={submit} noValidate>
+      {!localAuthFixtures && <section className={s.authForm} aria-label="CrashØut Network sign-in">
+        <Segmented label="Account" value={mode} onChange={setMode} options={[
+          { value: 'signin', label: 'Sign in' }, { value: 'signup', label: 'Sign up' },
+        ]} />
+        <Text tone="dust">Use your CrashØut Network account to play Shyst.</Text>
+        {providers.data?.crashout ? (
+          <Button block busy={crashoutBusy} onClick={startNetworkSignIn}>
+            {mode === 'signup' ? 'Sign up with CrashØut Network' : 'Sign in with CrashØut Network'}
+          </Button>
+        ) : <Note>{providers.loading ? 'Checking CrashØut Network…' : 'CrashØut Network sign-in is temporarily unavailable.'}</Note>}
+      </section>}
+      {localAuthFixtures && <form className={s.authForm} onSubmit={submit} noValidate>
         <Segmented
           label="Account"
           value={mode}
@@ -206,7 +247,7 @@ export function AuthScreen() {
           </div>
         )}
         <p className={s.authFoot}>Prize amounts are sponsor commitments recorded by the platform. No money moves through this app.</p>
-      </form>
+      </form>}
     </main>
   );
 }

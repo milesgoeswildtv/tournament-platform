@@ -1,3 +1,4 @@
+import { localAuthFixtures } from '../lib/local-auth-fixtures';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, get, patch, post, setSession, updateUser, useSession, type User } from '../lib/api';
 import { useLoad } from '../lib/useLoad';
@@ -216,7 +217,7 @@ export function SettingsScreen() {
         </Field>
       </Section>
 
-      <Section title="Telegram">
+      {localAuthFixtures && <Section title="Telegram">
         {tg ? (
           <Stack gap={2}>
             <Chip tone={tg.linked ? 'go' : tg.configured ? 'info' : 'muted'}>{tg.linked ? 'Linked' : tg.configured ? 'Not linked' : 'Not set up on this server'}</Chip>
@@ -263,17 +264,22 @@ export function SettingsScreen() {
         ) : null}
       </Section>
 
-      <Section title="CRASHOUT identity">
-        <Text tone="dust">Link your CRASHOUT account to this existing SHYST player. Both accounts must be authenticated. This preserves your SHYST player ID, tournaments, prizes and admin status.</Text>
+      }
+
+      {localAuthFixtures && <Section title="CrashØut Network">
+        <Text tone="dust">Use CrashØut Network to sign in to Shyst. If you already have a Shyst player, connect it to keep your history and access.</Text>
         {providers.data?.crashout ? (
           <Button busy={crashoutBusy} onClick={async () => {
             setCrashoutBusy(true);
             try { const r = await post<{ url: string }>("/api/auth/crashout/start", { purpose: "link" }); window.location.assign(r.url); }
             catch (e2) { toast((e2 as ApiError).message, "error"); setCrashoutBusy(false); }
-          }}>Link CRASHOUT account</Button>
-        )  : <Stack gap={1}><Chip tone="muted">CRASHOUT connection unavailable</Chip><Text tone="dust" size="sm">Server configuration missing: {(providers.data?.crashoutMissing ?? ['unknown']).join(', ')}.</Text></Stack>}
+          }}>Connect CrashØut Network</Button>
+        ) : <Text tone="dust" size="sm">CrashØut Network is temporarily unavailable.</Text>}
       </Section>
 
+      }
+
+      {localAuthFixtures && <>
       <Section title="Discord">
         {me.data?.discord ? (
           <Stack gap={2}>
@@ -345,6 +351,8 @@ export function SettingsScreen() {
           </div>
         </form>
       </Section>
+
+      </>}
 
       <Section title="Issue SHYST admin key">
         <Text tone="dust">Owner-only. Enter the SHYST key-issuer secret configured on the Worker. The generated key is shown once and expires after 90 days.</Text>

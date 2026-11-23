@@ -1,3 +1,4 @@
+import { localAuthFixtures } from '../lib/local-auth-fixtures';
 import { get, useSession, type TournamentSummary } from '../lib/api';
 import { Link } from '../lib/router';
 import { useLoad } from '../lib/useLoad';
@@ -12,7 +13,7 @@ export function AdminScreen() {
   return (
     <Page>
       <PageHead title="Admin" lede="Every tournament on the platform. Open one to see its full audit trail." />
-      <p><Link to="/admin/bots">Open bot lab →</Link></p>
+      {localAuthFixtures && <p><Link to="/admin/bots">Open bot lab →</Link></p>}
       <Rows>
         {(q.data?.tournaments ?? []).map((t) => (
           <Row

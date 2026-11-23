@@ -26,6 +26,16 @@ import {
 
 export { TournamentRoom } from './room';
 
+const legacyAccountRoutes = new Set([
+  '/api/auth/register', '/api/auth/login', '/api/auth/telegram',
+  '/api/auth/discord/start', '/api/auth/discord/callback', '/api/auth/discord/exchange', '/api/auth/discord/complete',
+  '/api/me/password', '/api/me/telegram/link', '/api/me/crashout/link',
+]);
+
+function localAuthFixtures(url: URL, env: Env) {
+  return env.ENVIRONMENT === 'development' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+}
+
 const router = new Router()
   .get('/api/health', ({ env }) => json({ ok: true, env: env.ENVIRONMENT, time: Date.now(), telegram: !!env.TELEGRAM_BOT_TOKEN }))
   .get('/api/games', () => json({ games: Object.values(GAME_META) }))
@@ -34,9 +44,15 @@ const router = new Router()
   .post('/api/auth/login', login)
   .post('/api/auth/logout', logout)
   .post('/api/auth/telegram', telegramAuth)
-  .get('/api/auth/providers', ({ env }) =>
-    json({ discord: discordConfigured(env), crashout: crashoutSsoMissing(env).length === 0, crashoutMissing: crashoutSsoMissing(env), telegram: { enabled: !!env.TELEGRAM_BOT_TOKEN, bot: env.TELEGRAM_BOT_USERNAME ?? null } }),
-  )
+  .get('/api/auth/providers', ({ env, url }) => {
+    const fixtures = localAuthFixtures(url, env);
+    return json({
+      discord: fixtures && discordConfigured(env),
+      crashout: crashoutSsoMissing(env).length === 0,
+      ...(fixtures ? { crashoutMissing: crashoutSsoMissing(env) } : {}),
+      telegram: { enabled: fixtures && !!env.TELEGRAM_BOT_TOKEN, bot: fixtures ? env.TELEGRAM_BOT_USERNAME ?? null : null },
+    });
+  })
   .post('/api/auth/discord/start', discordStart)
   .get('/api/auth/discord/callback', discordCallback)
   .post('/api/auth/discord/exchange', discordExchange)
@@ -78,6 +94,9 @@ export default {
     const cors = corsHeaders(req, env);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     try {
+      if (!localAuthFixtures(url, env) && legacyAccountRoutes.has('/' + url.pathname.split('/').filter(Boolean).join('/'))) {
+        throw new HttpError(404, 'not_found', 'Not found.');
+      }
       const m = router.match(req.method, url.pathname);
       if (!m) throw new HttpError(404, 'not_found', 'Not found.');
       const res = await m.handler({ req, env, exec, params: m.params, url });

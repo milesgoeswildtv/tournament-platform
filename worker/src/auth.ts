@@ -55,9 +55,10 @@ export async function userFromToken(env: Env, token: string | null): Promise<Use
   if (!token || token.length > 128) return null;
   const hash = await sha256Hex(token);
   return env.DB.prepare(
-    `SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.merged_into IS NULL`,
+    `SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.merged_into IS NULL
+     AND (? = 0 OR s.network_verified = 1)`,
   )
-    .bind(hash, now())
+    .bind(hash, now(), env.ENVIRONMENT === 'development' ? 0 : 1)
     .first<UserRow>();
 }
 
@@ -71,11 +72,11 @@ export async function optionalUser(c: RouteCtx): Promise<UserRow | null> {
   return userFromToken(c.env, bearer(c.req));
 }
 
-export async function createSession(env: Env, userId: string, ua: string | null) {
+export async function createSession(env: Env, userId: string, ua: string | null, networkVerified = false) {
   const token = b64url(randomBytes(32));
   const t = now();
-  await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at, user_agent) VALUES (?, ?, ?, ?, ?)')
-    .bind(await sha256Hex(token), userId, t, t + SESSION_DAYS * 86_400_000, (ua ?? '').slice(0, 200))
+  await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at, user_agent, network_verified) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(await sha256Hex(token), userId, t, t + SESSION_DAYS * 86_400_000, (ua ?? '').slice(0, 200), networkVerified ? 1 : 0)
     .run();
   return token;
 }
