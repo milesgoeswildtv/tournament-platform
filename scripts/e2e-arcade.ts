@@ -81,7 +81,10 @@ try {
 
     await desktop.goto(rounds.url + '/play');
     await desktop.getByRole('link', { name: 'Game Library' }).click();
-    await expect(desktop.locator('main').getByRole('link', { name: /MELTDØWN/ })).toBeVisible();
+    const reactorCover = desktop.locator('main').getByRole('link', { name: /MELTDØWN/ });
+    await expect(reactorCover).toBeVisible();
+    await expect.poll(() => reactorCover.locator('[data-arena="sabotage"]').evaluate(element =>
+      getComputedStyle(element).backgroundImage)).toContain('/art/arenas.webp');
     await desktop.getByRole('link', { name: /Zero Hour/ }).click();
     await expect(desktop.getByRole('heading', { name: 'Match briefing' })).toBeVisible();
     await expect(desktop.getByRole('heading', { name: 'Controls' })).toBeVisible();

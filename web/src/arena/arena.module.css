@@ -42,9 +42,9 @@
 .arenaSection { display: grid; gap: var(--s-3); }
 .arenaSection h2 { font-size: clamp(1.85rem, 2.5vw, 2.55rem); }
 .arenaGrid, .categoryPicker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); }
-.screen [data-arena='duel'] { --arena-accent: var(--arena-ice); --art-stop: left center; }
-.screen [data-arena='ffa'] { --arena-accent: var(--arena-violet); --art-stop: center center; }
-.screen [data-arena='sabotage'] { --arena-accent: var(--arena-carmine); --art-stop: right center; }
+.screen [data-arena='duel'], .arenaArt[data-arena='duel'] { --arena-accent: var(--arena-ice); --art-stop: left center; }
+.screen [data-arena='ffa'], .arenaArt[data-arena='ffa'] { --arena-accent: var(--arena-violet); --art-stop: center center; }
+.screen [data-arena='sabotage'], .arenaArt[data-arena='sabotage'] { --arena-accent: var(--arena-carmine); --art-stop: right center; }
 .arenaCard {
   display: flex;
   flex-direction: column;
