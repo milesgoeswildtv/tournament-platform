@@ -21,6 +21,15 @@ export class ArcadeRoom {
     ctx.blockConcurrencyWhile(async () => {
       this.state = await ctx.storage.get<LobbyState>('lobby');
       this.archived = await ctx.storage.get<string>('archived');
+      const lobby = this.state;
+      if (!lobby) return;
+      // Hibernation preserves sockets. A runtime restart may lose them without
+      // delivering close events, so a saved ready bit cannot establish presence.
+      for (const player of present(lobby)) {
+        if (player.bot) continue;
+        const connected = ctx.getWebSockets(player.id).some(socket => socket.readyState === 1);
+        if (connected !== (player.awaySince === null)) connection(lobby, player.id, connected, Date.now());
+      }
     });
   }
 
@@ -154,7 +163,10 @@ export class ArcadeRoom {
     if (raw === 'ping' && ws.readyState === 1) ws.send('pong');
   }
 
-  webSocketClose(socket: WebSocket) { return this.disconnected(socket); }
+  async webSocketClose(socket: WebSocket, code: number) {
+    await this.disconnected(socket);
+    try { socket.close(code === 1005 || code === 1006 ? 1000 : code); } catch { /* Already closed. */ }
+  }
   webSocketError(socket: WebSocket) { return this.disconnected(socket); }
 
   private disconnected(socket: WebSocket) {

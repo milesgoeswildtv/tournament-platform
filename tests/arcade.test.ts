@@ -66,9 +66,13 @@ test('private ten-account room, server-authoritative actions, private projection
   assert.equal((await clients[1].api('POST', endpoint, { type: 'start' })).status, 403);
   for (const client of clients) assert.equal((await client.api('POST', endpoint, { type: 'ready', ready: true })).status, 200);
   const last = sockets[9];
+  // Model a runtime restart that loses a socket before its close event is delivered.
+  const durableState = server.env.ARCADE.states.get(id)!;
+  for (const socket of durableState.getWebSockets(clients[9].user.id)) durableState.sockets.delete(socket);
+  server.env.ARCADE.evict(id);
+  assert.equal((await host.api('POST', endpoint, { type: 'start' })).status, 409);
   await last.close();
   await until(() => sockets[0].latest?.seats[9].player?.connected === false ? true : undefined, 'away seat');
-  assert.equal((await host.api('POST', endpoint, { type: 'start' })).status, 409);
   const returned = await monitor(clients[9], id);
   sockets[9] = returned;
   assert.equal((await clients[9].api('POST', endpoint, { type: 'ready', ready: true })).status, 200);
