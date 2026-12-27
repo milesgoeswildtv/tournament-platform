@@ -27,7 +27,7 @@ const fields: Record<string, string> = { user: JSON.stringify({ id: 99, first_na
 const check = Object.keys(fields).sort().map((k) => `${k}=${fields[k]}`).join('\n');
 const secret = createHmac('sha256', 'WebAppData').update(TOKEN).digest();
 const initData = new URLSearchParams({ ...fields, hash: createHmac('sha256', secret).update(check).digest('hex') }).toString();
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
 const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true })).newPage();
 const errs: string[] = [];
 page.on('pageerror', (e) => errs.push(String(e)));
@@ -51,7 +51,10 @@ const signed = (tgId: number) => {
   const c = Object.keys(f).sort().map((k) => `${k}=${f[k]}`).join('\n');
   return new URLSearchParams({ ...f, hash: createHmac('sha256', secret).update(c).digest('hex') }).toString();
 };
-const playerId = async (pg: typeof page) => (await pg.getByText(/^Player #[A-Z0-9]{6}/).first().textContent())!.match(/#([A-Z0-9]{6})/)![1];
+const playerId = async (pg: typeof page) => {
+  await pg.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Profile' }).click();
+  return (await pg.getByText(/^Player #[A-Z0-9]{6}/).first().textContent())!.match(/#([A-Z0-9]{6})/)![1];
+};
 const TG = 424242;
 
 const web = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -67,7 +70,7 @@ await w.getByLabel('Username').fill('protocol');
 await w.getByLabel('Display name').fill('Protocol');
 await w.getByLabel('Password').fill('protocol-pass-1');
 await w.getByRole('button', { name: 'Create account' }).last().click();
-await w.getByText('Join with a code').waitFor();
+await w.getByRole('heading', { name: 'Pick a Fight.' }).waitFor();
 const original = await playerId(w);
 
 await w.goto(`${server.url}/settings`);
@@ -95,7 +98,7 @@ const openMiniApp = async (label: string) => {
   await m.goto(`${server.url}/#tgWebAppData=${encodeURIComponent(signed(TG))}&tgWebAppVersion=8.0&tgWebAppPlatform=ios`);
   await m.getByRole('button', { name: 'Continue with Telegram' }).waitFor();
   await m.getByRole('button', { name: 'Continue with Telegram' }).click();
-  await m.getByText('Join with a code').waitFor();
+  await m.getByRole('heading', { name: 'Pick a Fight.' }).waitFor();
   const id = await playerId(m);
   assert(id === original, `${label}: Mini App shows #${id}, browser player is #${original}`);
   await m.goto(`${server.url}/settings`);
@@ -117,7 +120,7 @@ await w.waitForURL(/\/auth/);
 await w.getByLabel('Username').fill('protocol');
 await w.getByLabel('Password').fill('protocol-pass-1');
 await w.getByRole('button', { name: 'Sign in' }).last().click();
-await w.getByText('Join with a code').waitFor();
+await w.getByRole('heading', { name: 'Pick a Fight.' }).waitFor();
 assert((await playerId(w)) === original, 'same Player ID after logout and login');
 await w.goto(`${server.url}/settings`);
 await w.getByText(`signs in as this player, #${original}`).waitFor();

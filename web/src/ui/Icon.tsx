@@ -5,6 +5,7 @@
 const PATHS: Record<string, string> = {
   hub: 'M3 11 12 4l9 7M5 10v10h5v-6h4v6h5V10',
   join: 'M4 6h12l4 6-4 6H4zM9 9v6',
+  wallet: 'M3 6h17v13H3zM3 6l13-3v3M20 10h-6v5h6M16 12.5h.01',
   sponsor: 'M4 20V4M4 5h13l-3 4 3 4H4',
   library: 'M4 20V4h4v16M10 20V6h4v14M15.5 6.5l3.8-1 3 13.6-3.8 1zM3 20h19',
   ranks: 'M3 20h18M5 20v-6h4v6M10 20V8h4v12M15 20v-9h4v9',

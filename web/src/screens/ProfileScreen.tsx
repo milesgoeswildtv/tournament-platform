@@ -1,11 +1,13 @@
+import { categories } from '../arena/catalog';
+import { network } from '../lib/network';
 import { useEffect } from 'react';
 import { get, post, useSession, type Stats, type TournamentSummary } from '../lib/api';
 import { useLoad } from '../lib/useLoad';
-import { ago, money, ordinal } from '../lib/format';
+import { ago, ordinal } from '../lib/format';
 import { Button } from '../ui/controls';
-import { Empty, Loading, Page, Row, Rows, Section, Text } from '../ui/layout';
+import { Empty, Loading, Page, PageHead, Row, Rows, Section, Spec, Text } from '../ui/layout';
 import { MemberCard } from '../ui/venue';
-import { TournamentRow } from './HubScreen';
+import { TournamentRow } from './TournamentRow';
 
 interface Note {
   id: number;
@@ -27,12 +29,14 @@ function record(st: Stats | undefined): [string, string | number][] {
     ['Stages played', v((x) => x.stagesPlayed)],
     ['Rounds survived', v((x) => x.roundsSurvived)],
     ['Win rate', v((x) => `${Math.round(x.stageWinRate * 100)}%`)],
-    ['Sponsored', v((x) => x.sponsored)],
   ] as [string, string | number][];
 }
 
 export function ProfileScreen({ tag }: { tag?: string }) {
   const session = useSession();
+  if (!session && !tag) {
+    return <Page><PageHead title="Your record" lede="Sign in with CrashØut Network to see your competitive record." /><Button variant="primary" to="/auth?next=%2Fme">Sign in</Button></Page>;
+  }
   const isMe = !tag || tag.toUpperCase() === session?.user.tag;
   return isMe ? <MyProfile /> : <OtherProfile tag={tag!} />;
 }
@@ -51,21 +55,29 @@ function MyProfile() {
   const history = (list.data?.tournaments ?? []).filter((t) => t.status === 'FINISHED');
   return (
     <Page>
+      <PageHead title="Your record" />
       <MemberCard
         name={session.user.name}
         id={`Player #${session.user.tag}${session.user.handle ? `, signs in as ${session.user.handle}` : ''}. Member since ${new Date(session.user.createdAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}.`}
         stats={record(st)}
         action={
           <Button size="sm" variant="ghost" to="/settings">
-            Edit
+            Settings
           </Button>
         }
       />
-      {st && st.prizeAllocations.length > 0 && (
-        <Text tone="dust">Prize allocations to you: {st.prizeAllocations.map((p) => money(p.cents, p.currency)).join(' + ')} (sponsor commitments, not payments).</Text>
-      )}
+      <Section title="Category records" aside={<a href={network.account}>Network profile</a>}>
+        <Spec items={categories.map(category => [category.title, 'No verified record available'])} />
+        <Spec items={[
+          ['Competitor victories', 'Unavailable'],
+          ['Saboteur-backed victories', 'Unavailable'],
+          ['Head-to-head rivals', 'Unavailable'],
+        ]} />
+      </Section>
+      {me.error && <Empty title="Tournament statistics unavailable" action={<Button onClick={() => void me.reload()}>Retry</Button>}>{me.error.message}</Empty>}
       <Section title="Tournament history" aside={history.length || undefined}>
-        {history.length ? (
+        {list.error ? <Empty title="Tournament history unavailable" action={<Button onClick={() => void list.reload()}>Retry</Button>}>{list.error.message}</Empty>
+          : list.loading ? <Loading /> : history.length ? (
           <Rows>
             {history.map((t) => (
               <TournamentRow key={t.id} t={t} />
@@ -77,7 +89,7 @@ function MyProfile() {
       </Section>
       <section id="inbox">
         <Section
-          title="Inbox"
+          title="Tournament alerts"
           aside={
             unread ? (
               <Button size="sm" variant="ghost" onClick={() => post('/api/me/notifications/read').then(() => notes.reload())}>
@@ -86,7 +98,8 @@ function MyProfile() {
             ) : undefined
           }
         >
-          {(notes.data?.notifications ?? []).length ? (
+          {notes.error ? <Empty title="Tournament alerts unavailable" action={<Button onClick={() => void notes.reload()}>Retry</Button>}>{notes.error.message}</Empty>
+            : notes.loading ? <Loading /> : (notes.data?.notifications ?? []).length ? (
             <Rows>
               {notes.data!.notifications.map((n) => (
                 <Row

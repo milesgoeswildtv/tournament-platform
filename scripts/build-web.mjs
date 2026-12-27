@@ -38,7 +38,7 @@ const result = await esbuild.build({
   assetNames: '[name]-[hash]',
   loader: { '.module.css': 'local-css', '.css': 'css', '.svg': 'text' },
   alias: { '@shared': join(root, 'shared/src') },
-  external: ['/fonts/*'],
+  external: ['/fonts/*', '/art/*'],
   jsx: 'automatic',
   define: {
     'import.meta.env.VITE_API_URL': JSON.stringify(process.env.VITE_API_URL ?? ''),

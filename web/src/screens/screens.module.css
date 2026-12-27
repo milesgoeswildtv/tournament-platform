@@ -12,6 +12,7 @@
   gap: var(--s-8);
 }
 .authHero { align-self: end; display: grid; gap: var(--s-4); }
+.authMark span { font-size: clamp(2.9rem, 9vw, 5.8rem); }
 .authMark { margin-left: -4px; line-height: 1; }
 .authLede { color: var(--chalk); font-size: var(--t-lg); max-width: 32ch; line-height: 1.35; }
 .authFacts { margin: 0; padding: var(--s-3) 0 0; list-style: none; display: grid; gap: var(--s-2); border-top: 1px solid var(--steel); }
@@ -125,7 +126,15 @@
 
 /* ------------------------------------------------------------ results */
 
-.champion { display: grid; gap: var(--s-2); justify-items: start; }
+.champion {
+  display: grid;
+  gap: var(--s-3);
+  justify-items: start;
+  padding: clamp(18px, 3vw, 36px);
+  border: 1px solid var(--steel);
+  border-top: 3px solid var(--arena-carmine);
+  background: linear-gradient(90deg, var(--arena-vignette), var(--arena-shade)), var(--arena-photo) center / cover;
+}
 .lineItems summary { display: flex; align-items: center; min-height: var(--tap); cursor: pointer; color: var(--dust); font-family: var(--f-cond); font-weight: 600; font-size: var(--t-md); }
 .lineItems summary:hover { color: var(--chalk); }
 .dim { color: var(--ash); }

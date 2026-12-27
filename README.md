@@ -1,10 +1,13 @@
-# SHYST
+# SABØTAGE
 
-Sponsors put up prizes and configure a tournament of 10–25 **stages**. Each stage is one **game**, and a game may run several internal **rounds**. Players join with an invite, play every stage live on their phones, and the server decides every outcome. Results, standings and prize allocations are recorded as an append-only audit trail.
+A competitive arcade on CrashØut NetwØrk with three arena categories: 1V1,
+FREE 4 ALL and SABØTAGE. The [design review guide](docs/SABOTAGE_REVIEW.md)
+describes the available frontend, the isolated match review and the contract
+gates for live category play.
 
-SHYST is the product name. Infrastructure identifiers (the `tournament-platform` repository, Cloudflare Pages project, Worker and D1 database, and their URLs) keep their original names so existing deployments, data and links keep working.
-
-> Prize amounts are **sponsor commitments**. The platform records them and calculates who earns them. It does not take deposits, hold money or make payments; every allocation is stored as `COMMITTED_UNPAID`.
+The original `tournament-platform` repository, Cloudflare projects, Worker,
+D1 database and URLs continue to support existing tournament invites and recorded
+results. The engine and deployment notes below also cover historical formats.
 
 ## Live
 

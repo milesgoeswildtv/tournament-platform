@@ -1,18 +1,14 @@
 import { localAuthFixtures } from './lib/local-auth-fixtures';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { RouterProvider, match, navigate, useLocation } from './lib/router';
-import { get, post, setSession, useSession, updateUser, type ApiError } from './lib/api';
+import { get, getToken, post, setSession, updateUser, useSession, type User, type ApiError } from './lib/api';
 import { bootTelegram, inTelegram } from './lib/telegram';
 import { AppShell, OfflineBanner, Toasts } from './ui/shell';
 import { Loading } from './ui/layout';
-import { music } from './lib/music';
 import { toast } from './lib/toast';
 import { AuthScreen } from './screens/AuthScreen';
 import { DiscordScreen } from './screens/DiscordScreen';
-import { HubScreen } from './screens/HubScreen';
 import { JoinScreen, InviteScreen } from './screens/JoinScreen';
-import { SponsorScreen } from './screens/SponsorScreen';
-import { CreateScreen } from './screens/CreateScreen';
 import { LibraryScreen, GameDetailScreen } from './screens/LibraryScreen';
 import { RanksScreen } from './screens/RanksScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
@@ -22,54 +18,40 @@ import { ResultsScreen } from './screens/ResultsScreen';
 import { AuditScreen } from './screens/AuditScreen';
 import { AdminScreen } from './screens/AdminScreen';
 import { BotLabScreen } from './screens/BotLabScreen';
+import { ArenaHome, ArenaCategory, CalloutsScreen, TournamentsScreen } from './arena/ArenaScreens';
 import { NotFound } from './screens/NotFound';
 
 type R = { pattern: string; render: (p: Record<string, string>) => ReactNode; shell?: boolean; public?: boolean; fixture?: boolean };
 
 const ROUTES: R[] = [
-  { pattern: '/', render: () => <HubScreen />, shell: true },
-  { pattern: '/auth', render: () => <AuthScreen />, public: true },
+  { pattern: '/', render: () => <ArenaHome />, shell: true, public: true },
+  { pattern: '/play/:id', render: (p) => <ArenaCategory key={p.id} id={p.id} />, shell: true, public: true },
+  { pattern: '/callouts', render: () => <CalloutsScreen />, shell: true, public: true },
+  { pattern: '/tournaments', render: () => <TournamentsScreen />, shell: true, public: true },
+  { pattern: '/auth', render: () => <AuthScreen />, public: true, shell: true },
   { pattern: '/auth/discord', render: () => <DiscordScreen />, public: true, fixture: true },
   { pattern: '/connect/crashout', render: () => <CrashoutLinkChoice />, public: true, fixture: true },
   { pattern: '/join', render: () => <JoinScreen />, shell: true },
   { pattern: '/j/:code', render: (p) => <InviteScreen code={p.code} />, shell: true, public: true },
-  { pattern: '/sponsor', render: () => <SponsorScreen />, shell: true },
-  { pattern: '/sponsor/new', render: () => <CreateScreen />, shell: true },
-  { pattern: '/t/:id/edit', render: (p) => <CreateScreen editId={p.id} />, shell: true },
+  { pattern: '/sponsor', render: () => <RouteRedirect to="/tournaments" />, public: true },
+  { pattern: '/sponsor/new', render: () => <RouteRedirect to="/tournaments" />, public: true },
+  { pattern: '/t/:id/edit', render: (p) => <RouteRedirect to={`/t/${encodeURIComponent(p.id)}`} /> },
   { pattern: '/t/:id', render: (p) => <RoomScreen id={p.id} /> },
   { pattern: '/t/:id/results', render: (p) => <ResultsScreen id={p.id} />, shell: true },
   { pattern: '/t/:id/audit', render: (p) => <AuditScreen id={p.id} />, shell: true },
   { pattern: '/games', render: () => <LibraryScreen />, shell: true },
   { pattern: '/games/:id', render: (p) => <GameDetailScreen id={p.id} />, shell: true },
-  { pattern: '/ranks', render: () => <RanksScreen />, shell: true },
-  { pattern: '/me', render: () => <ProfileScreen />, shell: true },
+  { pattern: '/ranks', render: () => <RanksScreen />, shell: true, public: true },
+  { pattern: '/me', render: () => <ProfileScreen />, shell: true, public: true },
   { pattern: '/p/:tag', render: (p) => <ProfileScreen tag={p.tag} />, shell: true },
   { pattern: '/settings', render: () => <SettingsScreen />, shell: true },
   { pattern: '/admin', render: () => <AdminScreen />, shell: true },
   { pattern: '/admin/bots', render: () => <BotLabScreen />, shell: true, fixture: true },
 ];
 
-function useUnread(signedIn: boolean, path: string) {
-  const [unread, setUnread] = useState(0);
-  useEffect(() => {
-    if (!signedIn) return;
-    let live = true;
-    const load = () =>
-      get<{ unread: number; user: any }>('/api/me')
-        .then((r) => {
-          if (!live) return;
-          setUnread(r.unread);
-          updateUser(r.user);
-        })
-        .catch(() => {});
-    load();
-    const id = window.setInterval(load, 60_000);
-    return () => {
-      live = false;
-      window.clearInterval(id);
-    };
-  }, [signedIn, path]);
-  return unread;
+function RouteRedirect({ to }: { to: string }) {
+  useEffect(() => navigate(to, { replace: true }), [to]);
+  return <Loading />;
 }
 
 function CrashoutLinkChoice() {
@@ -89,10 +71,10 @@ function CrashoutLinkChoice() {
         sessionStorage.removeItem('crashout.link.flow');
         sessionStorage.removeItem('crashout.link.authConfirmed');
       } catch { /* ignore */ }
-      toast('Your current SHYST account is now connected to Crashout.', 'good');
+      toast('Your current SABØTAGE account is now connected to Crashout.', 'good');
       navigate('/', { replace: true });
     } catch (e) {
-      setError((e as ApiError).message || 'Could not connect this SHYST account.');
+      setError((e as ApiError).message || 'Could not connect this SABØTAGE account.');
     } finally { setBusy(false); }
   }
 
@@ -119,14 +101,14 @@ function CrashoutLinkChoice() {
       <div className="eyebrow">CRASHOUT CONNECTION / ACCOUNT SELECTION</div>
       <h1>ALREADY <em>SIGNED IN.</em></h1>
       <p className="social-lead">
-        SHYST is currently signed in as <b>{session.user.name}</b> (Player #{session.user.tag}).
-        {flow === 'create' ? ' You chose to create a new SHYST account from Crashout.' : ' You chose to link an existing SHYST account from Crashout.'}
-        {' '}Choose whether to connect this current player or sign out and use a different SHYST account. Nothing is merged.
+        SABØTAGE is currently signed in as <b>{session.user.name}</b> (Player #{session.user.tag}).
+        {flow === 'create' ? ' You chose to create a new SABØTAGE account from Crashout.' : ' You chose to link an existing SABØTAGE account from Crashout.'}
+        {' '}Choose whether to connect this current player or sign out and use a different SABØTAGE account. Nothing is merged.
       </p>
       {error && <div className="auth-error" role="alert">{error}</div>}
       <div className="settings-card">
         <button className="primary" disabled={busy || !token} onClick={() => void useCurrentAccount()}>
-          {busy ? 'WORKING...' : 'USE THIS SHYST ACCOUNT'}
+          {busy ? 'WORKING...' : 'USE THIS SABØTAGE ACCOUNT'}
         </button>
         <button className="social-action" disabled={busy} onClick={() => void switchAccount()}>
           {flow === 'create' ? 'SIGN OUT & CREATE A NEW ACCOUNT' : 'SIGN OUT & CHOOSE ANOTHER ACCOUNT'}
@@ -140,11 +122,20 @@ function Routes() {
   const session = useSession();
   const { path } = useLocation();
   const [booting, setBooting] = useState(inTelegram());
-  const unread = useUnread(!!session, path);
   const linkInFlight = useRef<string | null>(null);
+  const token = session?.token;
+
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    void get<{ user: User }>('/api/me').then(({ user }) => {
+      if (active && getToken() === token) updateUser(user);
+    }).catch(() => { /* Protected requests handle expired or unavailable sessions. */ });
+    return () => { active = false; };
+  }, [token]);
 
   // The one-time token is carried in the URL fragment so it is never sent to
-  // the SHYST web server or included in HTTP referrers. Move it to tab-scoped
+  // the SABØTAGE web server or included in HTTP referrers. Move it to tab-scoped
   // storage before the protected-route redirect can replace the URL.
   const fragment = new URLSearchParams(window.location.hash.replace(/^#/, ''));
   const incomingLinkToken = localAuthFixtures ? fragment.get('crashout_link') : null;
@@ -160,10 +151,19 @@ function Routes() {
   }
 
   useEffect(() => {
-    if (!localAuthFixtures || !session) return;
+    if (!localAuthFixtures) return;
     let token = '';
     try { token = sessionStorage.getItem('crashout.link.token') ?? ''; } catch { return; }
     if (!token) return;
+    if (!session) {
+      if (path === '/auth') return;
+      try {
+        const signup = sessionStorage.getItem('crashout.link.flow') === 'create';
+        sessionStorage.setItem('crashout.link.authConfirmed', '1');
+        navigate(signup ? '/auth?mode=signup&next=%2F' : '/auth?next=%2F', { replace: true });
+      } catch { /* Tab storage is unavailable. */ }
+      return;
+    }
     let authConfirmed = false;
     try {
       authConfirmed = sessionStorage.getItem('crashout.link.authConfirmed') === '1';
@@ -175,7 +175,7 @@ function Routes() {
     if (linkInFlight.current === token) return;
     linkInFlight.current = token;
     post<{ ok: boolean; linked: boolean }>('/api/me/crashout/link', { token })
-      .then(() => toast('Your SHYST account is now connected to Crashout.', 'good'))
+      .then(() => toast('Your SABØTAGE account is now connected to Crashout.', 'good'))
       .catch((error) => toast((error as ApiError).message || 'Crashout could not complete the account link. Start again from the hub.', 'error'))
       .finally(() => {
         try {
@@ -188,19 +188,16 @@ function Routes() {
   }, [session?.user.id, incomingLinkToken]);
 
   useEffect(() => {
-    if (!path.startsWith('/t/') || path.slice(3).includes('/')) music.setScreen('lobby');
-  }, [path]);
-
-  useEffect(() => {
     if (!booting) return;
     bootTelegram(!!session).then((start) => {
       setBooting(false);
       const code = start?.startsWith('link_') ? '' : start?.replace(/^join[_-]?/i, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (code && code.length >= 6) navigate(session ? `/j/${code}` : `/auth?next=${encodeURIComponent(`/j/${code}`)}`, { replace: true });
+      else if (!session && path === '/') navigate('/auth', { replace: true });
     });
   }, [booting, session]);
 
-  if (booting) return <Loading label="Opening SHYST in Telegram" />;
+  if (booting) return <Loading label="Opening SABØTAGE in Telegram" />;
 
   for (const r of ROUTES) {
     if (r.fixture && !localAuthFixtures) continue;
@@ -216,10 +213,10 @@ function Routes() {
       return <Loading />;
     }
     const body = r.render(params);
-    return r.shell && session ? <AppShell unread={unread}>{body}</AppShell> : <>{body}</>;
+    return r.shell ? <AppShell>{body}</AppShell> : <>{body}</>;
   }
   return session ? (
-    <AppShell unread={unread}>
+    <AppShell>
       <NotFound />
     </AppShell>
   ) : (

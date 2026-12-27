@@ -37,7 +37,7 @@ const server = await startDevServer({
     CRASHOUT_LINK_GATEWAY_URL: gatewayUrl,
   },
 });
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 const errors: string[] = [];
 page.on('pageerror', (error) => errors.push(String(error)));
@@ -61,7 +61,7 @@ try {
   await page.getByLabel('Display name').fill('Existing Player');
   await page.getByLabel('Password').fill('existing-player-1');
   await page.getByRole('button', { name: 'Create account' }).last().click();
-  await page.getByText('Join with a code').waitFor();
+  await page.getByRole('heading', { name: 'Pick a Fight.' }).waitFor();
   const existingId = await userId('crashout_existing');
   await page.goto(`${server.url}/settings`);
   await page.getByRole('button', { name: 'Sign out' }).click();
@@ -108,7 +108,7 @@ try {
   await page.getByLabel('Username').fill('crashout_existing');
   await page.getByLabel('Password').fill('existing-player-1');
   await page.getByRole('button', { name: 'Sign in' }).last().click();
-  await page.getByText('Your SHYST account is now connected to Crashout.').waitFor();
+  await page.getByText('Your SABØTAGE account is now connected to Crashout.').waitFor();
   check(calls.length === 1 && calls[0].body.external_player_id === existingId, 'existing SHYST account is linked using the authenticated session identity');
   check(calls[0].body.token === TOKEN_EXISTING && calls[0].key === ADAPTER_KEY, 'one-time token and adapter credential reach only the server-side gateway');
   check(!page.url().includes(TOKEN_EXISTING), 'one-time token is removed from the address bar after handoff');
@@ -117,8 +117,8 @@ try {
   // If the browser already has a SHYST session, require an explicit choice.
   await page.goto(`${server.url}/#crashout_link=${TOKEN_ACTIVE_EXISTING}&crashout_flow=existing`);
   await page.getByText('ALREADY SIGNED IN.').waitFor();
-  await page.getByRole('button', { name: 'USE THIS SHYST ACCOUNT' }).click();
-  await page.getByText('Your current SHYST account is now connected to Crashout.').waitFor();
+  await page.getByRole('button', { name: 'USE THIS SABØTAGE ACCOUNT' }).click();
+  await page.getByText('Your current SABØTAGE account is now connected to Crashout.').waitFor();
   check(calls.length === 2 && calls[1].body.external_player_id === existingId, 'active existing SHYST session is linked only after explicit confirmation');
 
   // New-account path: signup mode is selected and the newly created player is linked.
@@ -140,7 +140,7 @@ try {
       return session?.user?.handle === 'crashout_created' && typeof session.user.id === 'string';
     } catch { return false; }
   }, { timeout: 15_000 });
-  await page.getByText('Your SHYST account is now connected to Crashout.').waitFor();
+  await page.getByText('Your SABØTAGE account is now connected to Crashout.').waitFor();
   const createdId = await userId('crashout_created');
   check(calls.length === 3 && calls[2].body.external_player_id === createdId, 'newly created SHYST account is linked automatically');
   check(calls[2].body.token === TOKEN_CREATE && calls[2].key === ADAPTER_KEY, 'new-account flow uses the same scoped server-side gateway');

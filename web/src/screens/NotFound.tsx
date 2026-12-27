@@ -6,7 +6,7 @@ export function NotFound() {
     <Page>
       <PageHead title="Wrong door" lede="Nothing lives at this address. If someone sent you a link, check it was copied in full." />
       <Button to="/" variant="primary">
-        Back to the hub
+        Back to Play
       </Button>
     </Page>
   );

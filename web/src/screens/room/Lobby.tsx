@@ -1,50 +1,16 @@
 import { useEffect, useState } from 'react';
-import { GAME_META, SPECIAL_AWARD_TYPES, totalCommitmentCents, type RoomView } from '@shared/client';
+import { GAME_META, type RoomView } from '@shared/client';
 import { get, post, type Invite } from '../../lib/api';
-import { STRUCTURE, money, plural, until } from '../../lib/format';
+import { plural, until } from '../../lib/format';
 import { toast } from '../../lib/toast';
 import { Button } from '../../ui/controls';
-import { Note, Section, Text } from '../../ui/layout';
+import { Section, Text } from '../../ui/layout';
 import { GameMark } from '../../ui/GameMark';
 import { Bill, PlayerTag, RoomCount, TagGrid, TicketStub } from '../../ui/venue';
 import { ChatPanel } from './Chat';
 import { useWide } from '../../lib/media';
 import { Icon } from '../../ui/Icon';
 import s from './room.module.css';
-
-export function PrizeBoard({ view }: { view: RoomView }) {
-  const c = view.config;
-  const cur = c.currency;
-  return (
-    <div className={s.prizes}>
-      {c.payout.structure !== 'MOST_WINS' && (
-        <div className={s.prize}>
-          <span>Each stage winner</span>
-          <b>{money(c.payout.stageAwardCents, cur)}</b>
-        </div>
-      )}
-      {c.payout.structure !== 'PER_STAGE' && (
-        <div className={s.prize}>
-          <span>Most stage wins</span>
-          <b>{money(c.payout.finalAwardCents, cur)}</b>
-        </div>
-      )}
-      {c.specialAwards.map((a) => (
-        <div className={s.prize} key={a.id}>
-          <span>
-            {a.label}
-            <small>{SPECIAL_AWARD_TYPES[a.type]?.describe(a.stage)}</small>
-          </span>
-          <b>{money(a.amountCents, cur)}</b>
-        </div>
-      ))}
-      <div className={`${s.prize} ${s.prizeTotal}`}>
-        <span>Sponsor commitment</span>
-        <b>{money(totalCommitmentCents(c), cur)}</b>
-      </div>
-    </div>
-  );
-}
 
 export function Lineup({ view }: { view: RoomView }) {
   return (
@@ -150,9 +116,6 @@ export function Lobby({ view, send, openChat, onLeave }: { view: RoomView; send:
         {canStart ? `Start tournament (${competitors.length} players)` : 'Need 2 players to start'}
       </Button>
       <div className={s.dockRow}>
-        <Button icon="edit" to={`/t/${view.id}/edit`}>
-          Edit settings
-        </Button>
         <Button variant="danger" onClick={onLeave}>
           Cancel
         </Button>
@@ -170,18 +133,16 @@ export function Lobby({ view, send, openChat, onLeave }: { view: RoomView; send:
     </div>
   );
 
-  const total = totalCommitmentCents(c);
   const facts = [
-    { label: 'On the line', value: money(total, c.currency) },
     { label: 'Stages', value: c.stages },
-    { label: 'Payout', value: STRUCTURE[c.payout.structure].short },
+    { label: 'Competitors', value: `${competitors.length}/${c.entry.maxPlayers}` },
   ];
 
   return (
     <>
       <div className={s.lobby}>
         <div className={s.lobbyMain}>
-          <Bill presents={`${view.sponsorName} presents`} title={view.title} stamp="Lobby open" facts={facts} />
+          <Bill presents={`Hosted by ${view.sponsorName}`} title={view.title} stamp="Lobby open" facts={facts} />
 
           <section className={s.roomBlock} aria-label="Players">
             <RoomCount n={competitors.length} label={competitors.length === 1 ? 'player in' : 'players in'} sub={`${competitors.length} of ${c.entry.maxPlayers} places taken`} live />
@@ -198,17 +159,10 @@ export function Lobby({ view, send, openChat, onLeave }: { view: RoomView; send:
                 />
               ))}
             </TagGrid>
-            {!canStart && <Text tone="ash" size="sm">The sponsor can start once two players are in.</Text>}
+            {!canStart && <Text tone="ash" size="sm">The host can start once two players are in.</Text>}
           </section>
 
           {isHost && !wide && <InvitePanel tid={view.id} title={view.title} phase={view.phase} />}
-
-          <Section title="Prizes" aside={STRUCTURE[c.payout.structure].label}>
-            <PrizeBoard view={view} />
-            <Text tone="dust" size="sm">
-              {STRUCTURE[c.payout.structure].describe}
-            </Text>
-          </Section>
 
           <Section title="Stages" aside={c.games.selection === 'RANDOM' ? 'Random, revealed as you go' : plural(c.stages, 'stage')}>
             <Lineup view={view} />
@@ -232,7 +186,6 @@ export function Lobby({ view, send, openChat, onLeave }: { view: RoomView; send:
             </button>
           )}
 
-          <Note>Prizes are the sponsor’s commitment. The platform calculates who earns them; it doesn’t move money.</Note>
         </div>
         {wide && (
           <aside className={s.lobbySide}>

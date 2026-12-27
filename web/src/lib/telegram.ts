@@ -92,14 +92,14 @@ export async function bootTelegram(_hasSession: boolean): Promise<string | null>
   try {
     app?.ready();
     app?.expand();
-    app?.setHeaderColor?.('#0e0e0c');
-    app?.setBackgroundColor?.('#0e0e0c');
+    app?.setHeaderColor?.('#080b10');
+    app?.setBackgroundColor?.('#080b10');
     app?.disableVerticalSwipes?.();
   } catch {
     /* older clients */
   }
   // Preserve invite and linking start parameters while leaving the auth choice
-  // to the player on the SHYST sign-in / create-account screen.
+  // to the player on the SABØTAGE sign-in / create-account screen.
   try {
     return new URLSearchParams(initData).get('start_param');
   } catch {

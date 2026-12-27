@@ -1,11 +1,9 @@
 import { localAuthFixtures } from '../lib/local-auth-fixtures';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, get, patch, post, setSession, updateUser, useSession, type User } from '../lib/api';
+import { network } from '../lib/network';
 import { useLoad } from '../lib/useLoad';
 import { setPrefs, usePrefs } from '../lib/prefs';
-import { audio } from '../lib/audio';
-import { MUSIC_CATEGORIES, music, type MusicCategory } from '../lib/music';
-import { useSyncExternalStore } from 'react';
 import { navigate, useLocation } from '../lib/router';
 import { DISCORD_RESULT, startDiscord } from '../lib/discord';
 import { toast } from '../lib/toast';
@@ -17,7 +15,6 @@ import sc from './screens.module.css';
 export function SettingsScreen() {
   const session = useSession();
   const prefs = usePrefs();
-  const player = useSyncExternalStore(music.subscribe, music.getSnapshot, music.getSnapshot);
   const me = useLoad(() => get<{ telegram: { configured: boolean; bot: string | null; linked: boolean; username: string | null }; discord: { configured: boolean; linked: boolean; username: string | null }; password: { configured: boolean; handle: string | null } }>('/api/me'));
   const { search } = useLocation();
   const providers = useLoad(() => get<{ crashout: boolean; crashoutMissing?: string[] }>('/api/auth/providers'));
@@ -25,7 +22,7 @@ export function SettingsScreen() {
   const crashoutResult = search.get('crashout');
   useEffect(() => {
     if (!crashoutResult) return;
-    toast(crashoutResult === 'linked' ? 'CRASHOUT identity linked to this SHYST player. Your player ID and history are unchanged.' : crashoutResult === 'expired' ? 'CRASHOUT link expired. Start again.' : 'CRASHOUT linking could not be completed. No SHYST account was changed.', crashoutResult === 'linked' ? 'good' : 'error');
+    toast(crashoutResult === 'linked' ? 'CRASHOUT identity linked to this SABØTAGE player. Your player ID and history are unchanged.' : crashoutResult === 'expired' ? 'CRASHOUT link expired. Start again.' : 'CRASHOUT linking could not be completed. No SABØTAGE account was changed.', crashoutResult === 'linked' ? 'good' : 'error');
     navigate('/settings', { replace: true });
   }, [crashoutResult]);
   const discordNote = DISCORD_RESULT[search.get('discord') ?? ''];
@@ -73,7 +70,7 @@ export function SettingsScreen() {
       updateUser(r.user);
       setAdminKey('');
       await me.reload();
-      toast('SHYST admin access activated.', 'good');
+      toast('SABØTAGE admin access activated.', 'good');
     } catch (e2) {
       toast((e2 as ApiError).message, 'error');
     } finally {
@@ -88,7 +85,7 @@ export function SettingsScreen() {
       const r = await post<{ key: string }>('/api/admin/keys', { issuerSecret });
       setIssuedKey(r.key);
       setIssuerSecret('');
-      toast('SHYST admin key created. Copy it now; it is shown only once.', 'good');
+      toast('SABØTAGE admin key created. Copy it now; it is shown only once.', 'good');
     } catch (e2) {
       toast((e2 as ApiError).message, 'error');
     } finally {
@@ -117,7 +114,7 @@ export function SettingsScreen() {
       setLoginPassword('');
       setCurrentPassword('');
       await me.reload();
-      toast('Username and password sign-in saved for this SHYST player.', 'good');
+      toast('Username and password sign-in saved for this SABØTAGE player.', 'good');
     } catch (e2) {
       toast((e2 as ApiError).message, 'error');
     } finally {
@@ -128,7 +125,8 @@ export function SettingsScreen() {
     <Page>
       <PageHead title="Settings" />
 
-      <Section title="Profile">
+      {!localAuthFixtures && <Section title="Network account"><a href={network.account}>Manage your Network account</a></Section>}
+      {localAuthFixtures && <Section title="Profile">
         <form onSubmit={save} className={sc.form}>
           <TextInput label="Display name" value={name} maxLength={24} onChange={(e) => setName(e.target.value)} error={err} hint="2–24 characters. Shown in lobbies, chat and results." />
           <div>
@@ -140,68 +138,9 @@ export function SettingsScreen() {
         <Spec items={[['Player ID', `#${session.user.tag}`], ['Username', session.user.handle ?? 'Telegram account']]} />
       </Section>
 
+      }
+
       <Section title="Sound and feel">
-        <Toggle
-          checked={prefs.music}
-          onChange={(v) => {
-            setPrefs({ music: v });
-            audio.syncMusic();
-          }}
-          label="Music"
-          hint="Pre-game and gameplay tracks from your music library. Off by default."
-        />
-        <Field label={`Music volume ${Math.round(prefs.musicVolume * 100)}%`}>
-          <input
-            type="range"
-            className={fieldStyles.range}
-            min={0}
-            max={1}
-            step={0.05}
-            value={prefs.musicVolume}
-            disabled={!prefs.music}
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              setPrefs({ musicVolume: v });
-              audio.setMusicVolume(v);
-            }}
-          />
-        </Field>
-        <div className={sc.musicPlayer} aria-live="polite">
-          <div className={sc.musicNow}>
-            <span className={sc.musicEyebrow}>{player.screen === 'lobby' ? 'PRE-GAME' : 'GAMEPLAY'} MUSIC</span>
-            <b>{player.track?.title ?? (player.available ? 'Ready to play' : 'No tracks loaded yet')}</b>
-            <span>{player.track ? MUSIC_CATEGORIES.find((c) => c.id === player.track?.category)?.label : 'Add audio files to the music library when ready.'}</span>
-          </div>
-          <div className={sc.musicControls}>
-            <Button size="sm" variant="secondary" icon="back" disabled={!player.available} onClick={() => music.previous()}>Previous</Button>
-            <Button size="sm" variant="primary" icon={player.playing ? 'pause' : 'play'} disabled={!prefs.music || !player.available} onClick={() => music.togglePlayback()}>{player.playing ? 'Pause' : 'Resume'}</Button>
-            <Button size="sm" variant="secondary" icon="next" disabled={!player.available} onClick={() => music.next()}>Skip</Button>
-          </div>
-        </div>
-        <div className={sc.musicRouting}>
-          <div>
-            <h3>Pre-game / lobby</h3>
-            <p>Choose which music categories can play while players are waiting.</p>
-            {MUSIC_CATEGORIES.map((category) => (
-              <Toggle key={category.id} checked={prefs.lobbyMusicCategories.includes(category.id)} onChange={(checked) => {
-                const values = checked ? [...prefs.lobbyMusicCategories, category.id] : prefs.lobbyMusicCategories.filter((id) => id !== category.id);
-                setPrefs({ lobbyMusicCategories: values as MusicCategory[] });
-                music.sync();
-              }} label={category.label} hint={category.description} />
-            ))}
-          </div>
-          <div>
-            <h3>Gameplay</h3>
-            <p>Independent selection for active tournament stages.</p>
-            {MUSIC_CATEGORIES.map((category) => (
-              <Toggle key={category.id} checked={prefs.gameplayMusicCategories.includes(category.id)} onChange={(checked) => {
-                const values = checked ? [...prefs.gameplayMusicCategories, category.id] : prefs.gameplayMusicCategories.filter((id) => id !== category.id);
-                setPrefs({ gameplayMusicCategories: values as MusicCategory[] });
-                music.sync();
-              }} label={category.label} hint={category.description} />
-            ))}
-          </div>
-        </div>
         <Toggle checked={prefs.sfx} onChange={(v) => setPrefs({ sfx: v })} label="Game sounds" hint="Ticks, lock-ins and reveals." />
         <Toggle checked={prefs.haptics} onChange={(v) => setPrefs({ haptics: v })} label="Vibration" hint="On phones that support it, and inside Telegram." />
         <Field label="Motion">
@@ -354,20 +293,20 @@ export function SettingsScreen() {
 
       </>}
 
-      <Section title="Issue SHYST admin key">
-        <Text tone="dust">Owner-only. Enter the SHYST key-issuer secret configured on the Worker. The generated key is shown once and expires after 90 days.</Text>
+      <Section title="Issue SABØTAGE admin key">
+        <Text tone="dust">Owner-only. Enter the SABØTAGE key-issuer secret configured on the Worker. The generated key is shown once and expires after 90 days.</Text>
         <form onSubmit={issueAdminKey} className={sc.form}>
           <TextInput label="Issuer secret" type="password" value={issuerSecret} onChange={(e) => setIssuerSecret(e.target.value)} autoComplete="off" />
-          <div><Button type="submit" variant="secondary" busy={issueBusy} disabled={!issuerSecret}>Generate SHYST Admin Key</Button></div>
+          <div><Button type="submit" variant="secondary" busy={issueBusy} disabled={!issuerSecret}>Generate SABØTAGE Admin Key</Button></div>
         </form>
         {issuedKey && <Stack gap={2}><Text tone="go">Copy this key now. It cannot be displayed again.</Text><Text>{issuedKey}</Text><Button variant="ghost" onClick={() => navigator.clipboard?.writeText(issuedKey)}>Copy key</Button></Stack>}
       </Section>
 
       {!session.user.isAdmin && (
         <Section title="Redeem admin key">
-          <Text tone="dust">Enter a SHYST Admin Key. It grants admin access to this SHYST account only; keys are issued independently by SHYST.</Text>
+          <Text tone="dust">Enter a SABØTAGE Admin Key. It grants admin access to this SABØTAGE account only; keys are issued independently by SABØTAGE.</Text>
           <form onSubmit={redeemAdminKey} className={sc.form}>
-            <TextInput label="SHYST Admin Key" value={adminKey} onChange={(e) => setAdminKey(e.target.value.toUpperCase())} autoCapitalize="characters" autoCorrect="off" spellCheck={false} />
+            <TextInput label="SABØTAGE Admin Key" value={adminKey} onChange={(e) => setAdminKey(e.target.value.toUpperCase())} autoCapitalize="characters" autoCorrect="off" spellCheck={false} />
             <div><Button type="submit" variant="secondary" busy={adminBusy} disabled={adminKey.trim().length < 12}>Redeem Code</Button></div>
           </form>
         </Section>

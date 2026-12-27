@@ -5,11 +5,11 @@ import { completeDiscord, exchangeDiscordTicket } from '../lib/discord';
 import { toast } from '../lib/toast';
 import { Button } from '../ui/controls';
 import { Loading, Note, StatusScreen, Text } from '../ui/layout';
-import { TapeMark } from '../ui/venue';
+import { Wordmark } from '../ui/shell';
 
 /**
  * Where Discord's OAuth callback lands. The fragment carries either a one-time
- * ticket (a known Discord account → sign in) or a pending identity (no SHYST
+ * ticket (a known Discord account → sign in) or a pending identity (no SABØTAGE
  * player yet → the person chooses). Fragments never reach any server log.
  */
 export function DiscordScreen() {
@@ -48,7 +48,7 @@ export function DiscordScreen() {
     try {
       const r = await completeDiscord(pending, action);
       if (r.token) setSession({ token: r.token, user: r.user });
-      toast(action === 'link' ? 'Discord linked. It now signs you in as this player.' : `Welcome to SHYST, ${r.user.name}.`, 'good');
+      toast(action === 'link' ? 'Discord linked. It now signs you in as this player.' : `Welcome to SABØTAGE, ${r.user.name}.`, 'good');
       navigate(action === 'link' ? '/settings' : next, { replace: true });
     } catch (e) {
       setErr((e as ApiError).message);
@@ -58,7 +58,7 @@ export function DiscordScreen() {
 
   return (
     <StatusScreen
-      chip={<TapeMark />}
+      chip={<Wordmark link={false} />}
       title="Discord verified"
       actions={
         <>
@@ -68,12 +68,12 @@ export function DiscordScreen() {
             </Button>
           ) : (
             <Button variant="primary" size="lg" block busy={busy === 'create'} onClick={() => act('create')}>
-              Create my SHYST player
+              Create my SABØTAGE player
             </Button>
           )}
           {!session && (
             <Button block onClick={() => navigate(`/auth?discordPending=${encodeURIComponent(pending)}&next=${encodeURIComponent('/settings')}`)}>
-              I already play on SHYST
+              I already play on SABØTAGE
             </Button>
           )}
           <Button variant="ghost" block to="/auth">
@@ -83,10 +83,10 @@ export function DiscordScreen() {
       }
     >
       <Text tone="dust">
-        Signed in to Discord as <b>{name}</b>. No SHYST player uses this Discord account yet.
+        Signed in to Discord as <b>{name}</b>. No SABØTAGE player uses this Discord account yet.
       </Text>
       <Note>
-        One person, one SHYST player. If you already play (with a username or in Telegram), link Discord to that player instead of creating a second one. Signed up in Telegram? Open SHYST there, go to Settings and tap Link Discord.
+        One person, one SABØTAGE player. If you already play (with a username or in Telegram), link Discord to that player instead of creating a second one. Signed up in Telegram? Open SABØTAGE there, go to Settings and tap Link Discord.
       </Note>
     </StatusScreen>
   );

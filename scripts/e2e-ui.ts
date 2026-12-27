@@ -2,12 +2,9 @@
  * Browser end-to-end test at phone size (390×844, touch). Runs the final
  * acceptance flow through the real UI:
  *
- *   sponsor signs up → creates a tournament in the wizard (hybrid payout,
- *   manual lineup with every game, custom timers) → lobby → second player
- *   opens the invite link, signs up, joins → both see the same players →
- *   sponsor starts → both see the same countdown → both play every stage by
- *   tapping the UI → final standings and prize allocation → results, audit,
- *   history, leaderboard pages.
+ *   host signs up → seeds an existing tournament through the isolated API →
+ *   second player joins by invite → both play every stage through the UI →
+ *   final standings, results, audit, history and leaderboards.
  *
  * A third player joins over the websocket API as a bot. Screenshots of every
  * screen land in screens/e2e-*.png for visual review.
@@ -23,7 +20,7 @@ import assert from 'node:assert/strict';
 import { startDevServer } from '../dev/server';
 import { Client } from '../tests/support/client';
 import { autoplay } from '../tests/support/bots';
-import { GAME_IDS } from '../shared/src/index';
+import { defaultConfig, GAME_IDS } from '../shared/src/index';
 import { DECODE_PUZZLES } from '../shared/src/games/decodeLibrary';
 import type { Page } from 'playwright';
 
@@ -44,7 +41,7 @@ const sfx = REMOTE ? `_${Math.random().toString(36).slice(2, 7)}` : '';
 const NAMES = REMOTE ? { host: 'QA Sponsor', player: 'QA Player', bot: 'QA Bot' } : { host: 'Mara Quill', player: 'Dex Rowe', bot: 'Ike Vance' };
 const TITLE = REMOTE ? 'Production smoke test' : 'Acceptance Night';
 if (REMOTE) console.log(`remote run against ${APP} (API ${API})`);
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
 const [vw, vh] = (process.env.VIEWPORT ?? '390x844').split('x').map(Number);
 const device = { viewport: { width: vw, height: vh }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 const errors: string[] = [];
@@ -98,73 +95,33 @@ async function signUp(page: Page, handle: string, name: string) {
 
 const attr = (page: Page, a: string) => page.locator('[data-phase]').first().getAttribute(a).catch(() => null);
 
-// ------------------------------------------------------------------ sponsor creates the tournament
+// ------------------------------------------------------------------ host seeds an existing tournament
 
-const A = await open('sponsor');
-await A.addInitScript(() => {
-  localStorage.setItem('tp.prefs.v1', JSON.stringify({
-    music: true,
-    musicVolume: 0.4,
-    lobbyMusicCategories: ['underground'],
-    gameplayMusicCategories: ['oddity'],
-    sfx: true,
-    haptics: true,
-    motion: 'system',
-  }));
-  (window as any).__shystMusicStarts = [];
-  const originalPlay = HTMLMediaElement.prototype.play;
-  HTMLMediaElement.prototype.play = function (...args: []) {
-    this.addEventListener('playing', () => {
-      (window as any).__shystMusicStarts.push({
-        src: this.currentSrc,
-        readyState: this.readyState,
-      });
-    }, { once: true });
-    return originalPlay.apply(this, args);
-  };
-});
+const A = await open('host');
 await A.goto(`${APP}/auth`);
 await shot(A, '01-auth');
 await signUp(A, `qa_host${sfx}`, NAMES.host);
 await A.waitForURL(`${APP}/`);
-await A.getByText('Join with a code').waitFor();
-await A.waitForFunction(() => (window as any).__shystMusicStarts?.some(
-  (item: { src: string; readyState: number }) => item.src.includes('/music/underground/') && item.readyState >= 2,
-), undefined, { timeout: 15_000 });
-const musicStarts = await A.evaluate(() => (window as any).__shystMusicStarts as { src: string; readyState: number }[]);
-assert.ok(musicStarts.some((item) => item.src.includes('/music/underground/') && item.readyState >= 2),
-  'music must load and emit a real playing event after the first user gesture');
-log('music playback started from the first user gesture:', musicStarts[0]?.src);
-await shot(A, '02-hub');
-log('sponsor signed up');
+await A.getByRole('link', { name: NAMES.host, exact: true }).waitFor();
+await shot(A, '02-play');
 
-await A.goto(`${APP}/sponsor`);
-await A.getByRole('link', { name: 'New tournament' }).click();
-await A.getByLabel('Tournament name').fill(TITLE);
-await shot(A, '03-create-basics');
-await A.getByRole('button', { name: 'Next: Prizes' }).click();
-await A.getByRole('radio', { name: /Hybrid/ }).click();
-await A.getByLabel('Award per stage winner').fill('5');
-await A.getByLabel('Final award (most stage wins)').fill('20');
-await A.getByRole('button', { name: 'Add a special award' }).click();
-await shot(A, '04-create-prizes', true);
-await A.getByRole('button', { name: 'Next: Stages' }).click();
-await A.getByRole('radio', { name: 'Pick each stage' }).click();
-// Remote runs use real timers, so the lineup favours games that close as soon as everyone acts.
+const host = new Client(API, `qa_host${sfx}`);
+host.token = await A.evaluate(() => JSON.parse(localStorage.getItem('tp.session.v1')!).token);
 const QUICK = ['zero-hour', 'pressure-cooker', 'guess-color', 'suited-up', 'high-low'] as const;
-const lineup = Array.from({ length: 10 }, (_, i) => (REMOTE ? QUICK[i % QUICK.length] : GAME_IDS[i % GAME_IDS.length]));
-for (let i = 0; i < 10; i++) await A.getByLabel(`Stage ${i + 1} game`).selectOption(lineup[i]);
-await shot(A, '05-create-stages', true);
-await A.getByRole('button', { name: 'Next: Timing' }).click();
-for (let i = 0; i < 5; i++) await A.getByRole('button', { name: 'Decrease minimum seconds' }).click();
-for (let i = 0; i < 15; i++) await A.getByRole('button', { name: 'Decrease maximum seconds' }).click();
-await shot(A, '06-create-timing');
-await A.getByRole('button', { name: 'Next: Review' }).click();
-await A.getByText('Total prize commitment').waitFor();
-await shot(A, '07-create-review', true);
-await A.getByRole('button', { name: 'Create tournament' }).click();
-await A.waitForURL(/\/t\/t_[a-z0-9]+$/);
-const tid = A.url().split('/').pop()!;
+const manual = Array.from({ length: 10 }, (_, i) => REMOTE ? QUICK[i % QUICK.length] : GAME_IDS[i % GAME_IDS.length]);
+const created = await host.api('POST', '/api/tournaments', {
+  config: {
+    ...defaultConfig(),
+    title: TITLE,
+    games: { selection: 'MANUAL', manual, pool: [] },
+    payout: { structure: 'HYBRID', stageAwardCents: 500, finalAwardCents: 2000 },
+    specialAwards: [{ id: 'fixture-award', type: 'FIRST_STAGE', label: 'First Blood', amountCents: 500 }],
+    timer: { minSeconds: 15, maxSeconds: 20 },
+  },
+});
+assert.equal(created.status, 201);
+const tid = created.data.id as string;
+await A.goto(`${APP}/t/${tid}`);
 const codeEl = A.locator('[aria-label^="Invite code"]');
 await codeEl.waitFor();
 const code = (await codeEl.textContent())!.trim();
@@ -322,7 +279,7 @@ log('tournament finished in the browser');
 
 for (const p of [A, B]) {
   await p.getByRole('heading', { name: 'Standings' }).waitFor();
-  await p.getByRole('heading', { name: 'Prizes' }).waitFor();
+  assert.equal(await p.getByRole('heading', { name: 'Prizes' }).count(), 0);
 }
 await A.waitForTimeout(600); // champion stamp lands
 await shot(A, '40-final-host', true);
@@ -345,11 +302,12 @@ await B.goto(`${APP}/me`);
 await B.getByText(TITLE).first().waitFor();
 await shot(B, '44-profile', true);
 await B.goto(`${APP}/ranks`);
-await B.getByText(NAMES.player).first().waitFor();
+await B.getByText('Existing tournament standings', { exact: true }).click();
+await B.locator('[href^="/p/"]').filter({ hasText: NAMES.player }).waitFor();
 await shot(B, '45-ranks');
-await B.goto(`${APP}/`);
-await B.getByText('History').waitFor();
-await shot(B, '46-hub-after', true);
+await B.goto(`${APP}/tournaments`);
+await B.getByRole('link', { name: new RegExp(TITLE) }).waitFor();
+await shot(B, '46-tournaments-after', true);
 
 const res = await C.api('GET', `/api/tournaments/${tid}/results`);
 assert.equal(res.data.tournament.status, 'FINISHED');

@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "SHYST: competitive tournament platform.",
+  "description": "SABØTAGE competitive arcade.",
   "scripts": {
     "dev:api": "wrangler dev --env dev --local --persist-to .wrangler/state",
     "dev:web": "vite --config web/vite.config.ts",

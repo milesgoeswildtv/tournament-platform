@@ -4,11 +4,10 @@ import './styles/tokens.css';
 import './styles/base.css';
 import { App } from './App';
 import { audio } from './lib/audio';
-import { music } from './lib/music';
 
-// iOS Safari requires a user gesture. Start the music pipeline first, then unlock SFX.
+
+// iOS Safari requires a user gesture. Unlock game effects on the first gesture.
 window.addEventListener('pointerdown', () => {
-  music.unlock();
   audio.unlock();
 }, { once: true });
 

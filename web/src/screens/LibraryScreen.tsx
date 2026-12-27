@@ -11,7 +11,7 @@ import s from './screens.module.css';
 export function LibraryScreen() {
   return (
     <Page>
-      <PageHead title="Game library" lede="Every tournament stage is one of these. A game can run several rounds inside its stage; the stage ends when the game names its winner." />
+      <PageHead title="Existing tournament games" lede="Rules for the games used in existing tournament rooms." />
       <div className={s.games}>
         {GAME_IDS.map((id) => (
           <Link key={id} to={`/games/${id}`} className={s.gameRow} style={vars({ '--accent': GAME_ACCENT[id] })}>
