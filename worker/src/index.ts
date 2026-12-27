@@ -24,6 +24,8 @@ import {
   adminTournaments,
 } from './tournaments';
 
+import { registerArcade } from './arcade/routes';
+export { ArcadeRoom } from './arcade/room';
 export { TournamentRoom } from './room';
 
 const legacyAccountRoutes = new Set([
@@ -87,6 +89,8 @@ const router = new Router()
   .get('/api/admin/tournaments', adminTournaments)
   // telegram
   .post('/api/telegram/webhook', telegramWebhook);
+
+registerArcade(router);
 
 export default {
   async fetch(req: Request, env: Env, exec: ExecutionContext): Promise<Response> {

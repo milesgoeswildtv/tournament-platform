@@ -1,6 +1,7 @@
 export interface Env {
   DB: D1Database;
   ROOMS: DurableObjectNamespace;
+  ARCADE: DurableObjectNamespace;
   /** Public origin of the web app, e.g. https://tournament-platform.pages.dev */
   APP_URL: string;
   /** "production" disables every development shortcut. */

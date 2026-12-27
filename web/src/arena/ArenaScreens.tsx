@@ -1,3 +1,5 @@
+import { gamesFor } from '@shared/arcade/catalog';
+import type { ArcadeRank } from '@shared/arcade/protocol';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { get, useSession, type TournamentSummary } from '../lib/api';
 import { STATUS } from '../lib/format';
@@ -6,9 +8,7 @@ import { Link } from '../lib/router';
 import { useLoad } from '../lib/useLoad';
 import { Button } from '../ui/controls';
 import { Icon } from '../ui/Icon';
-import { NotFound } from '../screens/NotFound';
-import { accessPaths, categories, type Category } from './catalog';
-import { ArenaSeats } from './Seats';
+import { categories, type Category } from './catalog';
 import s from './arena.module.css';
 
 export function ArenaHeading({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
@@ -32,7 +32,7 @@ export function ArenaHome() {
         <div className={s.heroCopy}>
           <h1 className={s.display}>Pick a <em>Fight.</em></h1>
           <p>Three arenas. Your rivals are waiting.</p>
-          <Button variant="primary" to="/play/sabotage" icon="next">Enter SABØTAGE</Button>
+          <Button variant="primary" to="/play" icon="next">Play</Button>
         </div>
       </section>
       <section className={s.arenaSection} aria-labelledby="choose-arena">
@@ -62,51 +62,6 @@ export function ArenaHome() {
   );
 }
 
-export function ArenaCategory({ id }: { id: string }) {
-  const category = categories.find(entry => entry.id === id);
-  const [access, setAccess] = useState<(typeof accessPaths)[number]['id']>('quick');
-  if (!category) return <NotFound />;
-  const selectedAccess = accessPaths.find(path => path.id === access)!;
-  return (
-    <main className={s.screen}>
-      <Link className={s.back} to="/"><Icon name="back" size={16} /> All arenas</Link>
-      <header className={s.categoryHero} data-arena={category.id}>
-        <ArenaArt category={category} />
-        <div>
-          <span className={s.micro}>{category.players}</span>
-          <h1 className={s.display}>{category.title}</h1>
-          <p>{category.description}</p>
-        </div>
-      </header>
-      <section className={s.panel} aria-labelledby="play-access">
-        <h2 id="play-access">Choose how to play</h2>
-        <div className={s.accessGrid}>
-          {accessPaths.map(path => (
-            <button key={path.id} type="button" className={s.choice} aria-pressed={access === path.id} onClick={() => setAccess(path.id)}>
-              <strong>{path.title}</strong><small>{path.description}</small>
-            </button>
-          ))}
-        </div>
-        <div className={s.actionRow}>
-          <Button variant="primary" disabled>{selectedAccess.title}</Button>
-          {access === 'private' && <Button to="/join">Enter an invite code</Button>}
-        </div>
-        <p className={s.helper} role="status">{selectedAccess.title} opens once the {category.title} game roster is approved.</p>
-      </section>
-      <section className={s.stack} aria-labelledby="room-format">
-        <h2 className={s.subheading} id="room-format">Room format</h2>
-        <ArenaSeats category={category}>
-          <p className={s.helper}>Two saboteurs privately support each team. Allegiances are revealed when the match ends.</p>
-        </ArenaSeats>
-      </section>
-      <section className={s.panel}>
-        <h2>Game library</h2>
-        <p>Approved {category.title} games will appear here.</p>
-      </section>
-    </main>
-  );
-}
-
 export function CalloutsScreen() {
   const [recipient, setRecipient] = useState('');
   const openChallenge = (event: FormEvent<HTMLFormElement>) => {
@@ -129,6 +84,7 @@ export function CalloutsScreen() {
           <div className={s.actionRow}>
             <Button variant="primary" type="submit" icon="next">Continue to Network</Button>
             <a className={s.outline} href={network.afterhours}>Visit AFTERHØURS</a>
+            <Button to="/play/join#incoming">Incoming lobby CALLØUTS</Button>
           </div>
         </form>
       </section>
@@ -230,9 +186,28 @@ export function ArenaRankings({ children }: { children?: ReactNode }) {
       </div>}
       <section className={s.panel} aria-live="polite">
         <h2>{selected.title}{category === 'sabotage' ? ` · ${role === 'competitor' ? 'Competitors' : 'Saboteurs'}` : ''}</h2>
-        <p>Verified category standings are unavailable.</p>
+        <ArcadeStandings key={category + role} category={category} role={category === 'sabotage' ? role : 'competitor'} />
       </section>
       {children}
     </main>
   );
+}
+
+function ArcadeStandings({ category, role }: { category: Category['id']; role: 'competitor' | 'saboteur' }) {
+  const session = useSession();
+  if (!gamesFor(category).length) return <p>No released games in this category.</p>;
+  if (!session) return <p><Link to="/auth?next=%2Franks">Sign in</Link> to view competitive standings.</p>;
+  return <RankRows category={category} role={role} />;
+}
+
+function RankRows({ category, role }: { category: Category['id']; role: 'competitor' | 'saboteur' }) {
+  const standings = useLoad(() => get<{ rows: ArcadeRank[] }>(`/api/play/rankings?category=${category}&role=${role}`), [category, role]);
+  if (standings.error) return <div role="alert"><p>{standings.error.message}</p><Button onClick={() => void standings.reload()}>Retry</Button></div>;
+  if (!standings.data) return <p role="status">Loading standings…</p>;
+  const rows = standings.data.rows;
+  if (!rows.length) return <p>No completed competitive matches yet.</p>;
+  return <ol className={s.eventList}>{rows.map((player, index) => <li key={player.tag}>
+    <Link to={`/p/${player.tag}`}><div><strong>{index + 1}. {player.name}</strong><span>{player.played} matches</span></div>
+    <span>{player.wins} wins</span><Icon name="next" size={17} /></Link>
+  </li>)}</ol>;
 }

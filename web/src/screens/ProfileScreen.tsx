@@ -1,4 +1,5 @@
-import { categories } from '../arena/catalog';
+import { gameCatalog, formats } from '@shared/arcade/catalog';
+import type { ArcadeRecord } from '@shared/arcade/protocol';
 import { network } from '../lib/network';
 import { useEffect } from 'react';
 import { get, post, useSession, type Stats, type TournamentSummary } from '../lib/api';
@@ -45,6 +46,7 @@ function MyProfile() {
   const session = useSession();
   const me = useLoad(() => get<{ stats: Stats; telegram: { configured: boolean; linked: boolean } }>('/api/me'));
   const list = useLoad(() => get<{ tournaments: TournamentSummary[] }>('/api/tournaments?scope=mine'));
+  const arcade = useLoad(() => get<{ records: ArcadeRecord[] }>('/api/play/records'));
   const notes = useLoad(() => get<{ notifications: Note[] }>('/api/me/notifications'));
   const unread = (notes.data?.notifications ?? []).some((n) => !n.read_at);
   useEffect(() => {
@@ -67,12 +69,16 @@ function MyProfile() {
         }
       />
       <Section title="Category records" aside={<a href={network.account}>Network profile</a>}>
-        <Spec items={categories.map(category => [category.title, 'No verified record available'])} />
-        <Spec items={[
-          ['Competitor victories', 'Unavailable'],
-          ['Saboteur-backed victories', 'Unavailable'],
-          ['Head-to-head rivals', 'Unavailable'],
-        ]} />
+        {arcade.loading && !arcade.data ? <Loading /> : arcade.error
+          ? <Empty title="Arcade record unavailable" action={<Button onClick={() => void arcade.reload()}>Retry</Button>}>{arcade.error.message}</Empty>
+          : <Spec items={Object.values(gameCatalog).flatMap(game => {
+              const rows = (arcade.data?.records ?? []).filter(result => result.category === game.category);
+              const describe = (group: ArcadeRecord[]) => `${group.reduce((total, result) => total + result.wins, 0)} wins · ${group.reduce((total, result) => total + result.played, 0)} matches`;
+              return [
+                [`${formats[game.category].title} competitor`, describe(rows.filter(result => result.role !== 'saboteur'))],
+                [`${formats[game.category].title} saboteur`, describe(rows.filter(result => result.role === 'saboteur'))],
+              ] as [string, string][];
+            })} />}
       </Section>
       {me.error && <Empty title="Tournament statistics unavailable" action={<Button onClick={() => void me.reload()}>Retry</Button>}>{me.error.message}</Empty>}
       <Section title="Tournament history" aside={history.length || undefined}>

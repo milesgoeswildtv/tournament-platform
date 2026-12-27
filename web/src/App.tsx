@@ -18,14 +18,20 @@ import { ResultsScreen } from './screens/ResultsScreen';
 import { AuditScreen } from './screens/AuditScreen';
 import { AdminScreen } from './screens/AdminScreen';
 import { BotLabScreen } from './screens/BotLabScreen';
-import { ArenaHome, ArenaCategory, CalloutsScreen, TournamentsScreen } from './arena/ArenaScreens';
+import { ArenaHome, CalloutsScreen, TournamentsScreen } from './arena/ArenaScreens';
+import { PlayScreen, CreateGameScreen, JoinGameScreen, ArenaEntry } from './arcade/PlayScreens';
+import { ArcadeRoomScreen } from './arcade/RoomScreen';
 import { NotFound } from './screens/NotFound';
 
 type R = { pattern: string; render: (p: Record<string, string>) => ReactNode; shell?: boolean; public?: boolean; fixture?: boolean };
 
 const ROUTES: R[] = [
   { pattern: '/', render: () => <ArenaHome />, shell: true, public: true },
-  { pattern: '/play/:id', render: (p) => <ArenaCategory key={p.id} id={p.id} />, shell: true, public: true },
+  { pattern: '/play', render: () => <PlayScreen />, shell: true, public: true },
+  { pattern: '/play/create', render: () => <CreateGameScreen />, shell: true },
+  { pattern: '/play/join', render: () => <JoinGameScreen />, shell: true },
+  { pattern: '/play/room/:id', render: p => <ArcadeRoomScreen key={p.id} id={p.id} />, shell: true },
+  { pattern: '/play/:id', render: p => <ArenaEntry id={p.id} />, shell: true, public: true },
   { pattern: '/callouts', render: () => <CalloutsScreen />, shell: true, public: true },
   { pattern: '/tournaments', render: () => <TournamentsScreen />, shell: true, public: true },
   { pattern: '/auth', render: () => <AuthScreen />, public: true, shell: true },

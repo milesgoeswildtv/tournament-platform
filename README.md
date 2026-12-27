@@ -1,9 +1,9 @@
 # SABØTAGE
 
 A competitive arcade on CrashØut NetwØrk with three arena categories: 1V1,
-FREE 4 ALL and SABØTAGE. The [design review guide](docs/SABOTAGE_REVIEW.md)
-describes the available frontend, the isolated match review and the contract
-gates for live category play.
+FREE 4 ALL and SABØTAGE. See [multiplayer and MELTDØWN](docs/ARCADE.md)
+for the playable format, local setup, verification and release information.
+The [design review guide](docs/SABOTAGE_REVIEW.md) documents the earlier visual handoff.
 
 The original `tournament-platform` repository, Cloudflare projects, Worker,
 D1 database and URLs continue to support existing tournament invites and recorded
@@ -22,7 +22,7 @@ Every push to `main` tests, migrates D1 and deploys both. See [docs/STATUS.md](d
 | --- | --- |
 | Web app | React 19 + TypeScript, built with esbuild (Vite config included), deployed to **Cloudflare Pages** |
 | API | **Cloudflare Worker** (`worker/src`), small router, no framework |
-| Live rooms | **Durable Object** `TournamentRoom`, one per tournament: hibernating WebSockets, alarms for every timer |
+| Live rooms | **Durable Objects** `ArcadeRoom` and `TournamentRoom`, with hibernating WebSockets and alarms |
 | Database | **Cloudflare D1** (`migrations/`) |
 | Game + tournament engine | Pure TypeScript in `shared/src`, shared by the Worker and tests |
 | Telegram | Mini App sign-in (server-side `initData` validation), bot webhook, notifications |

@@ -30,7 +30,7 @@ export interface DevServerOptions {
 export interface DevServer {
   url: string;
   port: number;
-  env: Record<string, unknown> & { DB: DevD1; ROOMS: DevDONamespace };
+  env: Record<string, unknown> & { DB: DevD1; ROOMS: DevDONamespace; ARCADE: DevDONamespace };
   close(): Promise<void>;
 }
 
@@ -52,6 +52,7 @@ const MIME: Record<string, string> = {
 export async function startDevServer(opts: DevServerOptions = {}): Promise<DevServer> {
   const worker = (await import('../worker/src/index')).default;
   const { TournamentRoom } = await import('../worker/src/room');
+  const { ArcadeRoom } = await import('../worker/src/arcade/room');
 
   const db = new DevD1(opts.dbPath ?? ':memory:');
   db.migrate(join(ROOT, 'migrations'));
@@ -64,9 +65,11 @@ export async function startDevServer(opts: DevServerOptions = {}): Promise<DevSe
   // eslint-disable-next-line prefer-const
   let env: DevServer['env'];
   const rooms = new DevDONamespace(TournamentRoom as never, () => env);
+  const arcade = new DevDONamespace(ArcadeRoom as never, () => env);
   env = {
     DB: db,
     ROOMS: rooms,
+    ARCADE: arcade,
     APP_URL: url,
     ENVIRONMENT: 'development',
     DEV_TIME_SCALE: String(opts.timeScale ?? 1),
@@ -156,6 +159,7 @@ export async function startDevServer(opts: DevServerOptions = {}): Promise<DevSe
     env,
     close: async () => {
       rooms.shutdown();
+      arcade.shutdown();
       for (const c of wss.clients) c.terminate();
       await new Promise<void>((r) => server.close(() => r()));
       server.closeAllConnections?.();
