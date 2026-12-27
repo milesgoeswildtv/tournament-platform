@@ -14,9 +14,12 @@ import s from './screens.module.css';
 const reactorArena = categories.find(category => category.id === 'sabotage')!;
 const accent = (id: ArcadeGameId) => id === 'meltdown' ? 'var(--arena-carmine)' : GAME_ACCENT[id];
 
-export function GameCover({ id, size = 48 }: { id: ArcadeGameId; size?: number }) {
+export function GameCover({ id, size = 48, hero }: { id: ArcadeGameId; size?: number; hero?: boolean }) {
   const art = gameCatalog[id].artwork;
-  return art === 'reactor' ? <span className={s.reactorCover}><ArenaArt category={reactorArena} /></span> : <GameMark id={art} size={size} />;
+  return <span className={s.coverArt} data-hero={hero} aria-hidden="true"
+    style={vars({ '--accent': accent(id), '--cover-size': size + 'px' })}>
+    {art === 'reactor' ? <ArenaArt category={reactorArena} /> : <GameMark id={art} size={hero ? 72 : Math.round(size * 0.75)} />}
+  </span>;
 }
 
 export function GameLinks({ category }: { category?: CategoryId }) {
@@ -86,7 +89,7 @@ export function GameDetailScreen({ id }: { id: string }) {
   const Extra = id === 'meltdown' ? undefined : EXTRA[id];
   return <Page>
     <div className={s.gameHero} style={vars({ '--accent': accent(id) })}>
-      <GameCover id={id} size={72} />
+      <GameCover id={id} hero />
       <PageHead title={game.title} lede={game.description} />
       <Stack row gap={2}>{game.categories.map(format => <Chip key={format}>{formats[format].title}</Chip>)}</Stack>
     </div>
