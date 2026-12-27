@@ -31,7 +31,7 @@ export function RoundClient({ game, room, disabled, act }: {
   const revealing = phase === 'reveal';
   const live = !disabled && !revealing && me.status === 'alive' && localNow + clockOffset < phaseEndsAt;
 
-  return <section className={a.panel} style={vars({ '--accent': GAME_ACCENT[game.gameId] })}>
+  return <section className={a.panel} data-arcade-board={game.gameId} style={vars({ '--accent': GAME_ACCENT[game.gameId] })}>
     <header className={s.roundHeader}>
       <GameMark id={game.gameId} size={54} />
       <div><h1>{meta.name}</h1>
@@ -49,8 +49,8 @@ export function RoundClient({ game, room, disabled, act }: {
 }
 
 const metricLabels: Record<string, string> = {
-  roundsSurvived: 'Rounds survived', cashout: 'Cash out', lockedMultiplier: 'Locked multiplier',
-  distance: 'Distance', total: 'Total', fastestCorrectMs: 'Fastest correct (ms)', totalTimeMs: 'Total time (ms)',
+  roundsSurvived: 'Rounds survived', cashout: 'Cash out',
+  zeroHourDistance: 'Distance from target', suitedTotal: 'Suit score', fastestCorrectMs: 'Fastest correct (ms)',
 };
 
 export function RoundScore({ score, players }: { score: RoundGameResult; players: ArcadeResult['players'] }) {

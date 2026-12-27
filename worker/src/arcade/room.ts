@@ -3,7 +3,7 @@ import { timeScale, type Env } from '../env';
 import { HttpError, json, readJson } from '../http';
 import {
   action, advance, changePool, close, connection, createLobby, deadline, isWaiting, launch, leave, member,
-  moveSeat, present, readyPlayer, rematch, seatPlayer, sendChat, summary, view, type Configuration, type LobbyState,
+  moveSeat, prepared, present, readyPlayer, rematch, seatPlayer, sendChat, summary, view, type Configuration, type LobbyState,
 } from './lobby';
 
 interface Attachment { user: string }
@@ -122,12 +122,15 @@ export class ArcadeRoom {
         if (typeof body.ready !== 'boolean') break;
         return readyPlayer(s, id, body.ready);
       case 'start':
-        try { return launch(s, now, this.scale); }
+        try { return launch(s, now, this.scale, body.synchronize === true); }
         catch (error) {
           if (error instanceof HttpError) throw error;
           s.reason = 'Game initialization failed. Try launching again.';
           throw new HttpError(503, 'match_initialization_failed', s.reason);
         }
+      case 'prepared':
+        prepared(s, id, body.matchId);
+        return advance(s, now, this.scale);
       case 'cancel':
         if (!isWaiting(s) && s.phase !== 'loading') throw new HttpError(409, 'match_active', 'A match in progress cannot be canceled by its host.');
         return close(s, 'The host canceled the lobby.');
@@ -176,8 +179,8 @@ export class ArcadeRoom {
       if (!s || !id || s.phase === 'closed') return;
       if (this.ctx.getWebSockets(id).some(other => other !== socket && other.readyState === 1)) return;
       const now = Date.now();
-      advance(s, now, this.scale);
       connection(s, id, false, now);
+      advance(s, now, this.scale);
       await this.commit(now);
     });
   }

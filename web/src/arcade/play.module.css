@@ -62,8 +62,17 @@
 @media (prefers-reduced-motion: reduce) {
   .loadingRail::after { animation: none; width: 100%; }
 }
+:global([data-motion='reduced']) .loadingRail::after { animation: none; width: 100%; }
 @media (max-width: 480px) {
   .poolRow { grid-template-columns: minmax(0, 1fr); gap: var(--s-1); }
+  .roundHeader {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--s-2);
+  }
+  .roundHeader svg { width: 38px; height: 38px; }
+  .roundHeader h1 { overflow-wrap: anywhere; }
+  .roundHeader .clock { padding-inline: var(--s-2); }
 }
 .field { display: grid; gap: var(--s-1); color: var(--dust); min-width: 0; }
 .field input, .field select {

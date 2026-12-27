@@ -300,3 +300,47 @@ test('every original game runs through the competitive arcade in both supported 
   assert.equal(records.data.records.reduce((sum: number, row: { played: number }) => sum + row.played, 0), GAME_IDS.length * 2);
   assert.ok(GAME_IDS.every(id => gameCatalog[id].categories.length === 2));
 });
+
+test('synchronized launch waits for each client and recovers after a load timeout', async t => {
+  const server = await startDevServer({ timeScale: 0.05, quiet: true });
+  const sockets: Awaited<ReturnType<typeof monitor>>[] = [];
+  t.after(async () => { await Promise.all(sockets.map(socket => socket.close())); await server.close(); });
+  const [host, guest] = await Promise.all([0, 1].map(i => Client.register(server.url, 'loading_' + i)));
+  const created = await host.api('POST', '/api/play/lobbies', { category: 'duel', mode: 'public', pool: ['zero-hour', 'high-low'] });
+  assert.equal(created.status, 201);
+  const id = created.data.id;
+  const endpoint = apiPath(id);
+  assert.equal((await guest.api('POST', '/api/play/join', { id })).status, 200);
+  sockets.push(...await Promise.all([host, guest].map(player => monitor(player, id))));
+  const [owner, visitor] = sockets;
+  const ready = async () => {
+    for (const player of [host, guest]) {
+      assert.equal((await player.api('POST', endpoint, { type: 'ready', ready: true })).status, 200);
+    }
+    const started = await host.api('POST', endpoint, { type: 'start', synchronize: true });
+    assert.equal(started.status, 200);
+    assert.ok(['zero-hour', 'high-low'].includes(started.data.view.selectedGame));
+    return started.data.view.matchId as string;
+  };
+  const acknowledge = (player: Client, matchId: string) => player.api('POST', endpoint, { type: 'prepared', matchId });
+  const first = await ready();
+  assert.equal((await acknowledge(host, 'wrong-match')).status, 409);
+  assert.equal((await acknowledge(host, first)).status, 200);
+  assert.equal((await acknowledge(host, first)).status, 200);
+  await until(() => visitor.latest?.preparation?.loaded === 1 ? true : undefined, 'one preparation');
+  assert.equal(visitor.latest!.preparation?.me, false);
+  await pause(280);
+  assert.equal(owner.latest?.phase, 'loading');
+  assert.equal(owner.latest?.game, undefined);
+  await until(() => owner.latest?.reason?.includes('finish loading') ? true : undefined, 'loading timeout');
+  assert.equal(owner.latest?.phase, 'ready');
+  assert.ok(owner.latest?.seats.every(seat => !seat.player?.ready));
+
+  const next = await ready();
+  assert.notEqual(first, next);
+  assert.equal((await acknowledge(guest, first)).status, 409);
+  assert.equal((await acknowledge(guest, next)).status, 200);
+  assert.equal((await acknowledge(host, next)).status, 200);
+  const playing = await until(() => owner.latest?.phase === 'playing' && owner.latest.matchId === next ? owner.latest : undefined, 'synchronized match');
+  assert.equal(playing.selectedGame, playing.game?.gameId);
+});

@@ -57,6 +57,7 @@ export interface LobbyView extends LobbySummary {
   seats: LobbySeat[];
   code?: string;
   loadingSeconds?: number;
+  preparation?: { loaded: number; required: number; me: boolean };
   game?: ArcadeGameView;
   matchId?: string;
   selectedGame?: ArcadeGameId;
@@ -70,7 +71,9 @@ export type LobbyCommand =
   | { type: 'seat'; seat: string }
   | { type: 'ready'; ready: boolean }
   | { type: 'pool'; pool: string[] }
-  | { type: 'start' | 'rematch' | 'leave' | 'cancel' }
+  | { type: 'start'; synchronize?: boolean }
+  | { type: 'rematch' | 'leave' | 'cancel' }
+  | { type: 'prepared'; matchId: string }
   | { type: 'action'; action: unknown; matchId: string }
   | { type: 'chat'; text: string }
   | { type: 'callout'; playerTag: string };

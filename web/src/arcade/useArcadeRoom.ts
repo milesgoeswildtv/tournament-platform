@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LobbyCommand, LobbyView } from '@shared/arcade/protocol';
 import { get, post, useSession, wsUrl } from '../lib/api';
 
@@ -83,13 +83,13 @@ export function useArcadeRoom(id: string) {
     };
   }, [path, token, retry]);
 
-  async function send(command: LobbyCommand) {
+  const send = useCallback(async (command: LobbyCommand) => {
     const result = await post<{ view: LobbyView | null }>(path, command);
     if (result.view?.phase === 'closed') {
       terminal.current = true;
       setView(result.view);
     }
-  }
+  }, [path]);
 
   return { view, connection, error, send, reconnect: () => setRetry(value => value + 1) };
 }

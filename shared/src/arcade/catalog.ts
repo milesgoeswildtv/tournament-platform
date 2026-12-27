@@ -21,10 +21,13 @@ export type Matchmaking = keyof typeof matchmaking;
 export interface GameDefinition {
   id: string;
   title: string;
+  /** Retained for consumers of the original single-format MELTDØWN catalog entry. */
+  category?: CategoryId;
   categories: readonly CategoryId[];
   description: string;
   tagline: string;
   artwork: GameId | 'reactor';
+  assets: readonly string[];
   controls: readonly string[];
   objectives: string;
   tieRule: string;
@@ -63,7 +66,7 @@ function competitiveGame(id: GameId): GameDefinition & { id: GameId } {
   const revealSeconds = 4;
   return {
     id, title: meta.name, tagline: meta.tagline, description: meta.description,
-    categories: ['duel', 'ffa'], artwork: id, controls: arcadeControls[id],
+    categories: ['duel', 'ffa'], artwork: id, assets: [], controls: arcadeControls[id],
     objectives: meta.winRule, tieRule: meta.tieRule, rules: meta.instructions,
     progression: 'Completed competitive matches count toward your game record. Practice matches have separate results.',
     participants: { min: 2, max: 4, saboteurs: 0 },
@@ -96,9 +99,11 @@ export const gameCatalog = {
   meltdown: {
     id: 'meltdown',
     title: 'MELTDØWN',
+    category: 'sabotage',
     categories: ['sabotage'],
     tagline: 'Hold the reactor together.',
     artwork: 'reactor',
+    assets: ['/art/arenas.webp'],
     controls: ['Power · Set reactor output.', 'Coolant · Set the cooling mode.', 'Systems · Repair integrity, clear faults, or purge interference.', 'Saboteurs · Drop coolant or interfere with the opposing reactor.'],
     objectives: 'Avoid reactor failure and generate more energy than the opposing team.',
     tieRule: 'At time, equal energy is broken by remaining integrity. If both reactors fail together, compare energy. An unresolved tie is a draw.',

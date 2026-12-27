@@ -129,6 +129,11 @@
 .key:disabled { opacity: 0.4; }
 .keyAlt { font-family: var(--f-cond); font-size: var(--t-md); color: var(--dust); }
 
+@media (max-width: 480px) {
+  :global([data-arcade-board='zero-hour']) .key { min-height: var(--tap); }
+  :global([data-arcade-board='zero-hour']) .counter span { height: clamp(52px, 9dvh, 72px); }
+}
+
 .line { position: relative; height: 88px; margin: var(--s-6) var(--s-2) var(--s-2); }
 .lineAxis { position: absolute; left: 0; right: 0; top: 44px; height: 2px; background: var(--grit); }
 .tick { position: absolute; top: 34px; width: 2px; height: 20px; background: var(--dust); transform: translateX(-1px); }
