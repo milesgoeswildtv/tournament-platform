@@ -5,7 +5,7 @@
  *
  *   npm run shots                         # 390×844 phone
  *   npm run shots -- --size=se,max,desk   # 375×667, 430×932, 1280×860
- *   npm run shots -- hub lobby            # only some screens
+ *   npm run shots -- play lobby            # only some screens
  *
  * Each screen is saved twice: <size>-<name>.png is exactly what fits on the
  * screen (fixed bars where they really sit), <size>-<name>-full.png is the
@@ -35,8 +35,9 @@ const cfg = tournamentConfig({
 const t = (await host.api('POST', '/api/tournaments', { config: cfg })).data;
 for (const p of pals) await p.api('POST', '/api/join', { code: t.invite.code });
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
 const SIZES = {
+  small: { name: 'small', width: 320, height: 700, mobile: true },
   se: { name: 'se', width: 375, height: 667, mobile: true },
   phone: { name: 'phone', width: 390, height: 844, mobile: true },
   max: { name: 'max', width: 430, height: 932, mobile: true },
@@ -47,11 +48,14 @@ const sizes = sizeArg.split(',').map((k) => SIZES[k as keyof typeof SIZES]).filt
 const only = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 
 const pages: [string, string][] = [
-  ['hub', '/'],
+  ['play', '/'],
+  ['duel', '/play/duel'],
+  ['free-for-all', '/play/ffa'],
+  ['sabotage', '/play/sabotage'],
+  ['callouts', '/callouts'],
+  ['tournaments', '/tournaments'],
   ['join', '/join'],
   ['invite', `/j/${t.invite.code}`],
-  ['sponsor', '/sponsor'],
-  ['create-1', '/sponsor/new'],
   ['lobby', `/t/${t.id}`],
   ['results-missing', '/t/nope'],
   ['library', '/games'],
@@ -89,13 +93,13 @@ for (const sz of sizes) {
     await page.waitForTimeout(350);
     await page.screenshot({ path: `${OUT}${sz.name}-sheet-players.png` });
     await page.getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('button', { name: 'Chat', exact: true }).click();
+    if (sz.mobile) await page.getByRole('button', { name: 'Chat', exact: true }).click();
     await page.waitForTimeout(350);
     await page.getByLabel('Message').last().fill('Doors open at nine. Bring your A game.');
     await page.getByRole('button', { name: 'Send' }).last().click();
     await page.waitForTimeout(400);
-    await page.screenshot({ path: `${OUT}${sz.name}-sheet-chat.png` });
-    await page.getByRole('button', { name: 'Close' }).click();
+    await page.screenshot({ path: `${OUT}${sz.name}-${sz.mobile ? 'sheet-' : ''}chat.png` });
+    if (sz.mobile) await page.getByRole('button', { name: 'Close' }).click();
   }
   if (!only.length || only.includes('lobby-player')) {
     await page.evaluate(([token, user]) => localStorage.setItem('tp.session.v1', JSON.stringify({ token, user })), [pals[0].token, pals[0].user] as const);

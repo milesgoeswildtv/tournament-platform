@@ -79,13 +79,14 @@ export class ApiError extends Error {
 }
 
 export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+  const requestToken = session?.token;
   let res: Response;
   try {
     res = await fetch(`${API_BASE}${path}`, {
       method,
       headers: {
         ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
-        ...(session ? { authorization: `Bearer ${session.token}` } : {}),
+        ...(requestToken ? { authorization: `Bearer ${requestToken}` } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -100,7 +101,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
     data = null;
   }
   if (!res.ok) {
-    if (res.status === 401 && session && path !== '/api/auth/login') setSession(null);
+    if (res.status === 401 && requestToken && session?.token === requestToken && path !== '/api/auth/login') setSession(null);
     throw new ApiError(res.status, data?.error ?? 'error', data?.message ?? `Request failed (${res.status}).`, data?.details);
   }
   return data as T;

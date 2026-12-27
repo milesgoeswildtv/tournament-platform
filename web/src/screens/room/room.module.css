@@ -43,15 +43,6 @@
 
 .roomBlock { display: grid; gap: var(--s-4); }
 
-.prizes { display: grid; gap: 1px; background: var(--steel); border: 1px solid var(--steel); }
-.prize { display: flex; justify-content: space-between; align-items: center; gap: var(--s-3); min-height: 56px; padding: var(--s-2) var(--s-4); background: var(--char); }
-.prize span { display: grid; gap: 2px; color: var(--chalk); font-weight: 500; }
-.prize small { color: var(--ash); font-size: var(--t-sm); font-weight: 400; }
-.prize b { font-family: var(--f-display); font-weight: 800; font-size: var(--t-2xl); line-height: 1; white-space: nowrap; }
-.prizeTotal { background: var(--slab); }
-.prizeTotal span { font-family: var(--f-cond); font-weight: 700; color: var(--dust); }
-.prizeTotal b { color: var(--sodium); font-size: var(--t-3xl); }
-
 .invite { display: grid; gap: var(--s-3); }
 .inviteBtns { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
 .inviteMore { display: flex; flex-wrap: wrap; gap: 0 var(--s-2); margin-left: calc(var(--s-3) * -1); }
@@ -88,7 +79,7 @@
   box-shadow: 0 -24px 32px -8px rgba(0, 0, 0, 0.7);
 }
 .dockInner { width: 100%; max-width: var(--content); margin: 0 auto; display: grid; gap: var(--s-2); }
-.dockRow { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
+.dockRow { display: grid; }
 .waitRow { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--s-3); min-height: var(--tap); }
 .waiting { display: flex; align-items: center; gap: var(--s-2); color: var(--dust); font-family: var(--f-cond); font-weight: 600; line-height: 1.25; }
 .waitLamp { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--fluoro); box-shadow: 0 0 8px var(--fluoro); animation: pulse 1.6s ease-in-out infinite; }
@@ -109,7 +100,7 @@
   content: '';
   position: absolute;
   inset: -20% -40%;
-  background: conic-gradient(from 0deg at 50% 0%, transparent 0 40%, rgba(245, 162, 58, 0.14) 46%, transparent 52% 100%);
+  background: conic-gradient(from 0deg at 50% 0%, transparent 0 40%, color-mix(in srgb, var(--arena-carmine) 14%, transparent) 46%, transparent 52% 100%);
   animation: sweep 6s ease-in-out infinite alternate;
   pointer-events: none;
 }

@@ -30,15 +30,14 @@
 .btn:disabled { opacity: 0.42; cursor: not-allowed; }
 .btn svg { flex: none; }
 
-/* Primary: a lit steel plate with one cut corner. */
+/* The primary action uses the carmine identity color. */
 .primary {
   --bg: var(--sodium);
   --fg: var(--sodium-ink);
   --bd: var(--sodium);
   border-radius: 0;
-  clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%);
 }
-.primary:hover:not(:disabled) { --bg: #ffb24f; --bd: #ffb24f; }
+.primary:hover:not(:disabled) { --bg: var(--arena-highlight); --bd: var(--arena-highlight); }
 .primary:disabled { --bg: var(--slab); --fg: var(--ash); --bd: var(--steel); opacity: 1; }
 
 .secondary { --bg: var(--slab); --bd: var(--steel); box-shadow: var(--edge); }

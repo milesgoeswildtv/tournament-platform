@@ -1,3 +1,4 @@
+import { ArenaRankings } from '../arena/ArenaScreens';
 import { useState } from 'react';
 import { get, useSession } from '../lib/api';
 import { useLoad } from '../lib/useLoad';
@@ -27,6 +28,15 @@ const METRIC: Record<Metric, { label: string; value: (r: RankRow) => number; uni
 
 export function RanksScreen() {
   const session = useSession();
+  return (
+    <ArenaRankings>
+      {session && <details><summary>Existing tournament standings</summary><TournamentRanks /></details>}
+    </ArenaRankings>
+  );
+}
+
+function TournamentRanks() {
+  const session = useSession();
   const [metric, setMetric] = useState<Metric>('stage_wins');
   const [period, setPeriod] = useState<Period>('all');
   const q = useLoad(() => get<{ rows: RankRow[] }>(`/api/leaderboard?metric=${metric}&period=${period}`), [metric, period]);
@@ -34,7 +44,7 @@ export function RanksScreen() {
   const m = METRIC[metric];
   return (
     <Page>
-      <PageHead title="Leaderboards" lede="Counted from finished tournaments only." />
+      <PageHead title="Tournament standings" lede="Counted from finished tournaments only." />
       <div className={s.filters}>
         <Segmented label="Ranking" value={metric} onChange={setMetric} options={(Object.keys(METRIC) as Metric[]).map((k) => ({ value: k, label: METRIC[k].label }))} />
         <Segmented
@@ -50,6 +60,8 @@ export function RanksScreen() {
       </div>
       {q.loading && !q.data ? (
         <Loading />
+      ) : q.error ? (
+        <Empty title="Standings unavailable">{q.error.message}</Empty>
       ) : rows.length === 0 ? (
         <Empty title="No results yet">The board fills in as tournaments finish.</Empty>
       ) : (

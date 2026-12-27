@@ -1,18 +1,4 @@
-/*
- * Design tokens. Every color, size and duration in the app comes from here.
- *
- * The venue: an underground tournament in a disused industrial space.
- *
- * Light is state: sodium (warm work light) = live / your move,
- * fluoro (cold tube light) = information / waiting, go = still standing,
- * stop = out.
- *
- * Four materials, nothing else:
- *   concrete  the ground everything sits on (body background)
- *   steel     controls and panels (char / slab / steel)
- *   paper     things you hold: the event bill, tickets, cards, letter tiles
- *   tape      the SHYST wordmark only
- */
+/* SABØTAGE palette and the shared component tokens. */
 @font-face { font-family: 'Big Shoulders Display'; src: url('/fonts/big-shoulders-display.woff') format('woff'); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: 'Big Shoulders Stencil'; src: url('/fonts/big-shoulders-stencil.woff') format('woff'); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: 'Barlow'; src: url('/fonts/barlow-400.woff') format('woff'); font-weight: 400; font-display: swap; }
@@ -26,49 +12,61 @@
 :root {
   color-scheme: dark;
 
+  --arena-carmine: #ff3658;
+  --arena-ice: #78e8fa;
+  --arena-violet: #bda5ff;
+  --arena-ink: #080b10;
+  --arena-rail: #0c1017;
+  --arena-photo: url('/art/arena.webp');
+  --arena-category-art: url('/art/arenas.webp');
+  --arena-vignette: #080b10f5;
+  --arena-shade: #080b108c;
+  --arena-highlight: #ff627d;
+  --arena-display: 'Big Shoulders Display', Impact, 'Arial Narrow', sans-serif;
+
   /* ground */
-  --void: #060606;
-  --char: #151513;
-  --slab: #201f1c;
-  --slab-hi: #2a2925;
-  --steel: #34322d;
-  --grit: #4b4841;
+  --void: #080b10;
+  --char: #11161e;
+  --slab: #202833;
+  --slab-hi: #252e3a;
+  --steel: #303946;
+  --grit: #536172;
 
   /* ink */
-  --chalk: #ece7db;
-  --dust: #a39e92;
-  --ash: #8a857c; /* ≥4.5:1 on char and slab for small text */
+  --chalk: #eef0e8;
+  --dust: #a2adba;
+  --ash: #a2adba; /* ≥4.5:1 on char and slab for small text */
 
   /* light */
-  --sodium: #f5a23a;
-  --sodium-dim: #7a5121;
-  --sodium-ink: #1c1206;
-  --fluoro: #bde2e4;
-  --fluoro-dim: #3c5355;
+  --sodium: #ff3658;
+  --sodium-dim: #76283a;
+  --sodium-ink: #120810;
+  --fluoro: #78e8fa;
+  --fluoro-dim: #244954;
   --go: #86d17a;
   --go-dim: #2b4a27;
   --stop: #ee4b3b;
   --stop-dim: #4f1a15;
 
   /* paper stock: bills, tickets, dealer cards, letter tiles */
-  --paper: #e4dcc8;
-  --paper-hi: #ece5d3;
-  --paper-shade: #c9bfa7;
-  --paper-ink: #17140f;
-  --paper-mute: #5a5446;
-  --paper-red: #b3352a; /* rubber-stamp ink on paper */
+  --paper: #141c26;
+  --paper-hi: #1c2531;
+  --paper-shade: #344154;
+  --paper-ink: #eef0e8;
+  --paper-mute: #a2adba;
+  --paper-red: #ff3658; /* rubber-stamp ink on paper */
 
   /* gaffer tape: the SHYST wordmark */
-  --tape: #d3ccb9;
-  --tape-ink: #1b1813;
+  --tape: #11161e;
+  --tape-ink: #eef0e8;
 
   /* each game's own light within the shared palette */
   --g-guess-color: #efc93c;
-  --g-zero-hour: #bde2e4;
+  --g-zero-hour: #78e8fa;
   --g-high-low: #86d17a;
-  --g-decode: #ece7db;
+  --g-decode: #eef0e8;
   --g-suited-up: #ee4b3b;
-  --g-pressure-cooker: #f5a23a;
+  --g-pressure-cooker: #ffb24f;
   --g-speedrun: #6fa8ff;
   --g-flood: #4fb3bf; /* murky floodwater */
   --g-flood-deep: #1c4a4f;

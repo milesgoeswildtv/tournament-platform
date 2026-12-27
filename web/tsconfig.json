@@ -12,5 +12,5 @@
     "paths": { "@shared/*": ["../shared/src/*"] },
     "types": []
   },
-  "include": ["src", "types/*.d.ts"]
+  "include": ["src", "review", "types/*.d.ts"]
 }

@@ -2,7 +2,7 @@ import { localAuthFixtures } from '../lib/local-auth-fixtures';
 import { get, useSession, type TournamentSummary } from '../lib/api';
 import { Link } from '../lib/router';
 import { useLoad } from '../lib/useLoad';
-import { STATUS, dateTime, money } from '../lib/format';
+import { STATUS, dateTime } from '../lib/format';
 import { Chip, Empty, Loading, Page, PageHead, Row, Rows } from '../ui/layout';
 
 export function AdminScreen() {
@@ -25,7 +25,6 @@ export function AdminScreen() {
                 <span>{t.sponsor.name}</span>
                 <span>{dateTime(t.createdAt)}</span>
                 <span>{t.players} players</span>
-                <span>{money(t.commitmentCents, t.currency)}</span>
               </>
             }
             end={<Chip tone={STATUS[t.status].tone}>{STATUS[t.status].label}</Chip>}

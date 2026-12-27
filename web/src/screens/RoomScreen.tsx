@@ -6,12 +6,11 @@ import { useWide } from '../lib/media';
 import { navigate } from '../lib/router';
 import { useLoad } from '../lib/useLoad';
 import { audio } from '../lib/audio';
-import { music } from '../lib/music';
 import { toast } from '../lib/toast';
 import { Button, IconButton } from '../ui/controls';
 import { Chip, Loading, Stack, StatusScreen, Text, Who } from '../ui/layout';
 import { Bill } from '../ui/venue';
-import { BILL_STAMP, money, prizeLine } from '../lib/format';
+import { BILL_STAMP } from '../lib/format';
 import { Sheet } from '../ui/shell';
 import { ChatPanel } from './room/Chat';
 import { Lobby } from './room/Lobby';
@@ -26,14 +25,15 @@ export function RoomScreen({ id }: { id: string }) {
   if (gate.error) {
     return (
       <StatusScreen
-        title={gate.error.status === 404 ? 'No such tournament' : 'Invite only'}
+        title={gate.error.status === 404 ? 'No such tournament' : gate.error.status === 403 ? 'Invite only' : 'Room unavailable'}
         actions={
           <>
+            {gate.error.status === 0 && <Button onClick={() => void gate.reload()}>Retry</Button>}
             <Button to="/join" variant="primary" block>
               Enter an invite code
             </Button>
             <Button to="/" variant="ghost" block>
-              Back to the hub
+              Back to Play
             </Button>
           </>
         }
@@ -59,21 +59,19 @@ export function RoomScreen({ id }: { id: string }) {
     return (
       <main className={s.gate}>
         <Bill
-          presents={`${t.sponsor.name ?? 'A sponsor'} presents`}
+          presents={t.sponsor.name ? `Hosted by ${t.sponsor.name}` : 'Tournament'}
           title={t.title}
           stamp={BILL_STAMP[t.status]}
           facts={[
-            { label: 'On the line', value: money(t.commitmentCents, t.currency) },
             { label: 'Stages', value: t.stages },
             { label: 'Players', value: `${t.players}/${t.maxPlayers}` },
           ]}
         />
-        <Text tone="dust">Open to everyone. {prizeLine(t)}.</Text>
         <Button variant="primary" size="lg" block busy={joining} onClick={join}>
           Join tournament
         </Button>
         <Button to="/" variant="ghost" block>
-          Back to the hub
+          Back to Play
         </Button>
       </main>
     );
@@ -102,7 +100,6 @@ function Room({ id }: { id: string }) {
 
   useEffect(() => {
     if (!view) return;
-    music.setScreen(view.phase === 'LOBBY' ? 'lobby' : 'gameplay');
     if (prevPhase.current && prevPhase.current !== view.phase) {
       if (view.phase === 'COUNTDOWN') audio.play('start');
       if (view.phase === 'FINISHED') audio.play('safe');
@@ -116,7 +113,7 @@ function Room({ id }: { id: string }) {
         title="Can’t enter the room"
         actions={
           <Button to="/" variant="primary" block>
-            Back to the hub
+            Back to Play
           </Button>
         }
       >
@@ -148,7 +145,7 @@ function Room({ id }: { id: string }) {
 
   const bar = (
     <header className={s.bar}>
-      <IconButton icon="back" label="Back to the hub" onClick={() => navigate('/')} />
+      <IconButton icon="back" label="Back to Play" onClick={() => navigate('/')} />
       <div className={s.barMid}>
         <span className={s.barTitle}>{barTitle}</span>
         <span className={s.barSub}>{barSub}</span>
@@ -189,11 +186,11 @@ function Room({ id }: { id: string }) {
           title={phase === 'CANCELED' ? 'Tournament canceled' : 'Lobby expired'}
           actions={
             <Button to="/" variant="primary" block>
-              Back to the hub
+              Back to Play
             </Button>
           }
         >
-          <Text tone="dust">{view.endedReason ?? 'This tournament closed before it started.'} No results or prizes were recorded.</Text>
+          <Text tone="dust">{view.endedReason ?? 'This tournament closed before it started.'} No results were recorded.</Text>
         </StatusScreen>
       );
   }
@@ -290,8 +287,6 @@ function Finished({ view, name }: { view: RoomView; name: (id: string) => string
     <div className={s.final}>
       <FinalBoard
         rows={rows}
-        allocations={f.allocations.map((a) => ({ ...a, name: a.playerId ? name(a.playerId) : null }))}
-        currency={view.config.currency}
         myId={view.me?.id ?? null}
       />
       <Stack gap={2}>
@@ -304,7 +299,7 @@ function Finished({ view, name }: { view: RoomView; name: (id: string) => string
           </Button>
         )}
         <Button variant="ghost" to="/">
-          Back to the hub
+          Back to Play
         </Button>
       </Stack>
     </div>

@@ -30,7 +30,7 @@ export function AuditScreen({ id }: { id: string }) {
   if (q.error)
     return (
       <Page>
-        <Empty title="Audit log unavailable" action={<Button to="/">Back to the hub</Button>}>
+        <Empty title="Audit log unavailable" action={<Button to="/">Back to Play</Button>}>
           {q.error.message}
         </Empty>
       </Page>
@@ -59,7 +59,7 @@ export function AuditScreen({ id }: { id: string }) {
         />
       </div>
 
-      <Section title={{ events: 'Event history', submissions: 'Submissions', eliminations: 'Eliminations', players: 'Participation', connections: 'Disconnects and reconnects', config: 'Sponsor configuration history' }[tab]}>
+      <Section title={{ events: 'Event history', submissions: 'Submissions', eliminations: 'Eliminations', players: 'Participation', connections: 'Disconnects and reconnects', config: 'Tournament configuration history' }[tab]}>
         <div className={l.tableWrap}>
           {tab === 'events' && (
             <ol className={s.log}>

@@ -4,7 +4,7 @@ import { ApiError, post, setSession, useSession, type User } from '../lib/api';
 import { navigate, useLocation } from '../lib/router';
 import { Button, Segmented, TextInput } from '../ui/controls';
 import { Note, Text } from '../ui/layout';
-import { TapeMark } from '../ui/venue';
+import { Wordmark } from '../ui/shell';
 import { DISCORD_RESULT, completeDiscord, startDiscord } from '../lib/discord';
 import { get } from '../lib/api';
 import { useLoad } from '../lib/useLoad';
@@ -26,7 +26,7 @@ export function AuthScreen() {
   const crashoutResult = search.get('crashout');
   useEffect(() => {
     if (!crashoutResult) return;
-    const message = crashoutResult === 'denied' ? 'CRASHOUT authorization was cancelled.' : crashoutResult === 'expired' ? 'CRASHOUT sign-in expired. Start again.' : 'CRASHOUT sign-in could not be verified. No SHYST account was changed.';
+    const message = crashoutResult === 'denied' ? 'CRASHOUT authorization was cancelled.' : crashoutResult === 'expired' ? 'CRASHOUT sign-in expired. Start again.' : 'CRASHOUT sign-in could not be verified. No SABØTAGE account was changed.';
     toast(message, crashoutResult === 'denied' ? 'info' : 'error');
     const clean = new URL(window.location.href);
     clean.searchParams.delete('crashout');
@@ -72,7 +72,7 @@ export function AuthScreen() {
           ? await post<{ token: string; user: User }>('/api/auth/register', { handle, password, displayName: name || handle })
           : await post<{ token: string; user: User }>('/api/auth/login', { handle, password });
       setSession({ token: r.token, user: r.user });
-      // "I already play on SHYST" from the Discord return screen: attach that Discord identity now.
+      // "I already play on SABØTAGE" from the Discord return screen: attach that Discord identity now.
       const pending = search.get('discordPending');
       if (pending) {
         try {
@@ -116,31 +116,22 @@ export function AuthScreen() {
     <main className={s.auth}>
       <div className={s.authHero}>
         <h1 className={s.authMark}>
-          <TapeMark size="xl" />
+          <Wordmark link={false} />
         </h1>
-        <p className={s.authLede}>Sponsored elimination tournaments. Ten to twenty-five stages, one game each. Survive the stage, take the stage.</p>
-        <ul className={s.authFacts} aria-label="How it works">
-          <li>
-            <b>Sponsors</b> put up the prizes and run the room.
-          </li>
-          <li>
-            <b>Players</b> join with an invite and play every stage live.
-          </li>
-          <li>
-            <b>The server</b> keeps the clock and calls every result.
-          </li>
-        </ul>
+        <p className={s.authLede}>Sign in with your CrashØut Network account.</p>
       </div>
       {!localAuthFixtures && <section className={s.authForm} aria-label="CrashØut Network sign-in">
         <Segmented label="Account" value={mode} onChange={setMode} options={[
           { value: 'signin', label: 'Sign in' }, { value: 'signup', label: 'Sign up' },
         ]} />
-        <Text tone="dust">Use your CrashØut Network account to play Shyst.</Text>
         {providers.data?.crashout ? (
           <Button block busy={crashoutBusy} onClick={startNetworkSignIn}>
             {mode === 'signup' ? 'Sign up with CrashØut Network' : 'Sign in with CrashØut Network'}
           </Button>
-        ) : <Note>{providers.loading ? 'Checking CrashØut Network…' : 'CrashØut Network sign-in is temporarily unavailable.'}</Note>}
+        ) : <>
+          <Note>{providers.loading ? 'Checking CrashØut Network…' : 'CrashØut Network sign-in is temporarily unavailable.'}</Note>
+          {!providers.loading && <Button onClick={() => void providers.reload()}>Retry</Button>}
+        </>}
       </section>}
       {localAuthFixtures && <form className={s.authForm} onSubmit={submit} noValidate>
         <Segmented
@@ -188,7 +179,7 @@ export function AuthScreen() {
         <Button type="submit" variant="primary" size="lg" block busy={busy} disabled={!handle || password.length < (mode === 'signup' ? 8 : 1)}>
           {mode === 'signup' ? 'Create account' : 'Sign in'}
         </Button>
-        {linkingDiscord && <Note>Sign in to the SHYST player you already have. Your verified Discord account is attached to it as soon as you’re in.</Note>}
+        {linkingDiscord && <Note>Sign in to the SABØTAGE player you already have. Your verified Discord account is attached to it as soon as you’re in.</Note>}
         {discordNote && <Text tone={discordNote.tone === 'good' ? 'go' : 'stop'} role="status">{discordNote.text}</Text>}
         {p && (p.discord || p.crashout || p.telegram.bot) && !linkingDiscord && (
           <div className={s.providers}>
@@ -242,11 +233,10 @@ export function AuthScreen() {
               </Button>
             )}
             <Text tone="ash" size="sm">
-              CRASHOUT is the network identity. Existing SHYST accounts can be linked from Settings; legacy SHYST sign-in remains available during the transition.
+              CRASHOUT is the network identity. Existing SABØTAGE accounts can be linked from Settings; legacy SABØTAGE sign-in remains available during the transition.
             </Text>
           </div>
         )}
-        <p className={s.authFoot}>Prize amounts are sponsor commitments recorded by the platform. No money moves through this app.</p>
       </form>}
     </main>
   );

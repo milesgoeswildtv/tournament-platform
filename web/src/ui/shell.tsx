@@ -1,161 +1,139 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
 import { IconButton } from './controls';
 import { Link, useLocation } from '../lib/router';
 import { useToasts, dismiss } from '../lib/toast';
-import { usePrefs, setPrefs } from '../lib/prefs';
-import { audio } from '../lib/audio';
-import { music } from '../lib/music';
-import { TapeMark } from './venue';
+import { useSession } from '../lib/api';
+import { network } from '../lib/network';
 import s from './shell.module.css';
 
-const TABS: { to: string; label: string; icon: IconName; match: RegExp }[] = [
-  { to: '/', label: 'Hub', icon: 'hub', match: /^\/$/ },
-  { to: '/join', label: 'Join', icon: 'join', match: /^\/(join|j)(\/|$)/ },
-  { to: '/sponsor', label: 'Sponsor', icon: 'sponsor', match: /^\/sponsor/ },
-  { to: '/ranks', label: 'Ranks', icon: 'ranks', match: /^\/ranks/ },
-  { to: '/me', label: 'Profile', icon: 'profile', match: /^\/(me|p\/)/ },
+const navigation: { to: string; label: string; icon: IconName; match: RegExp }[] = [
+  { to: '/', label: 'Play', icon: 'play', match: /^\/$|^\/(play|games)(\/|$)/ },
+  { to: '/callouts', label: 'CALLØUTS', icon: 'chat', match: /^\/callouts$/ },
+  { to: '/tournaments', label: 'Tournaments', icon: 'trophy', match: /^\/(tournaments|join|j|t)(\/|$)/ },
+  { to: '/ranks', label: 'Rankings', icon: 'ranks', match: /^\/ranks$/ },
+  { to: '/me', label: 'Profile', icon: 'profile', match: /^\/(me|p|settings)(\/|$)/ },
 ];
 
-const RAIL: typeof TABS = [
-  ...TABS.slice(0, 3),
-  { to: '/games', label: 'Game library', icon: 'library', match: /^\/games/ },
-  { to: '/ranks', label: 'Leaderboards', icon: 'ranks', match: /^\/ranks/ },
-  { to: '/me', label: 'Profile', icon: 'profile', match: /^\/(me|p\/)/ },
-  { to: '/settings', label: 'Settings', icon: 'settings', match: /^\/settings/ },
-];
-
-export function Wordmark() {
-  return <TapeMark to="/" />;
+export function Wordmark({ link = true }: { link?: boolean }) {
+  const word = <span className={s.wordmark}>SAB<span>Ø</span>TAGE</span>;
+  return link ? <Link to="/" className={s.brand} aria-label="SABØTAGE Play">{word}</Link> : word;
 }
 
-function HeaderMusicPlayer() {
-  const prefs = usePrefs();
-  const player = useSyncExternalStore(music.subscribe, music.getSnapshot, music.getSnapshot);
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
+function NetworkMenu({ type }: { type: 'radio' | 'wallet' }) {
+  const disclosure = useRef<HTMLDetailsElement>(null);
+  const trigger = useRef<HTMLElement>(null);
+  const { path } = useLocation();
+  const radio = type === 'radio';
 
   useEffect(() => {
-    if (!open) return;
-    const outside = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    const panel = disclosure.current;
+    if (panel) panel.open = false;
+    const close = (event: PointerEvent) => {
+      if (panel?.open && !panel.contains(event.target as Node)) panel.open = false;
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (panel?.open && event.key === 'Escape' && panel.contains(document.activeElement)) {
+        panel.open = false;
+        trigger.current?.focus();
+      }
     };
-    document.addEventListener('pointerdown', outside);
+    document.addEventListener('pointerdown', close);
     document.addEventListener('keydown', escape);
     return () => {
-      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('pointerdown', close);
       document.removeEventListener('keydown', escape);
     };
-  }, [open]);
-
-  const changeVolume = (value: number) => {
-    setPrefs({ musicVolume: value });
-    audio.setMusicVolume(value);
-  };
+  }, [path]);
 
   return (
-    <div className={s.musicDock} ref={root}>
-      <IconButton
-        icon="music"
-        label={open ? 'Close music player' : 'Open music player'}
-        pressed={open || player.playing}
-        className={s.musicTrigger}
-        onClick={() => setOpen((value) => !value)}
-      />
-      {open && (
-        <section className={s.musicPopover} aria-label="Music player">
-          <div className={s.musicPopoverHead}>
-            <div className={s.musicPopoverTitle}>NOW PLAYING</div>
-            <span className={s.musicStatus}>{player.error ? 'AUDIO ISSUE' : player.playing ? 'PLAYING' : prefs.music ? 'READY' : 'MUSIC OFF'}</span>
-          </div>
-          <div className={s.musicTrack}>
-            <b title={player.track?.title ?? undefined}>{player.track?.title ?? 'No track selected'}</b>
-            <span>{player.track ? player.track.category.toUpperCase() : 'Enable music in Settings'}</span>
-          </div>
-          <div className={s.musicActions}>
-            <button type="button" aria-label="Previous track" title="Previous" disabled={!player.available} onClick={() => music.previous()}><Icon name="back" /></button>
-            <button type="button" className={s.musicPlay} aria-label={player.playing ? 'Pause music' : 'Play music'} disabled={!player.available} onClick={() => { if (!prefs.music) { setPrefs({ music: true }); audio.syncMusic(); } else music.togglePlayback(); }}><Icon name={player.playing ? 'pause' : 'play'} size={21} /></button>
-            <button type="button" aria-label="Next track" title="Next" disabled={!player.available} onClick={() => music.next()}><Icon name="next" /></button>
-            <button type="button" aria-label={player.shuffle ? 'Turn shuffle off' : 'Turn shuffle on'} aria-pressed={player.shuffle} title="Shuffle" onClick={() => music.toggleShuffle()}><Icon name="shuffle" /></button>
-          </div>
-          <label className={s.musicVolume}>
-            <span>VOLUME</span>
-            <input aria-label="Music volume" type="range" min="0" max="1" step="0.05" value={prefs.musicVolume} onChange={(event) => changeVolume(Number(event.target.value))} />
-            <output>{Math.round(prefs.musicVolume * 100)}%</output>
-          </label>
-          {player.error && <p className={s.musicHint} role="status">{player.error}</p>}
-          {!prefs.music && <p className={s.musicHint}>Turn Music on in Settings to start playback.</p>}
-        </section>
-      )}
-    </div>
+    <details className={s.utility} ref={disclosure}>
+      <summary className={s.utilityButton} ref={trigger}>
+        <Icon name={radio ? 'wifi' : 'wallet'} size={16} />
+        {radio ? 'Radio' : 'Wallet / Shop'}
+      </summary>
+      <div className={s.utilityPanel}>
+        <h2>{radio ? 'CrashØut FM' : 'Network wallet & shop'}</h2>
+        <p>{radio ? 'Open the Network player to check the station and listen.' : 'Manage your balance and cosmetics on the Network.'}</p>
+        {radio ? <a href={network.radio}>Open CrashØut FM <Icon name="next" size={16} /></a> : <>
+          <a href={network.wallet}>Open wallet <Icon name="next" size={16} /></a>
+          <a href={network.shop}>Open the Exchange <Icon name="next" size={16} /></a>
+        </>}
+      </div>
+    </details>
   );
 }
 
-/** Hub screens: top bar + bottom tabs on phones, a side rail on desktop. */
-export function AppShell({ children, unread = 0 }: { children: ReactNode; unread?: number }) {
+export function AppShell({ children }: { children: ReactNode }) {
   const { path } = useLocation();
+  const session = useSession();
+  const routeFocus = useRef<HTMLDivElement>(null);
+  const previousPath = useRef(path);
+  useEffect(() => {
+    if (previousPath.current !== path) routeFocus.current?.focus({ preventScroll: true });
+    previousPath.current = path;
+  }, [path]);
+  const identity = session?.user.name ?? 'Sign in';
   return (
     <div className={s.shell}>
+      <a href="#screen" className={s.skip}>Skip to content</a>
       <aside className={s.rail}>
-        <Wordmark />
-        <nav className={s.railNav} aria-label="Main">
-          {RAIL.map((t) => (
-            <Link key={t.label} to={t.to} className={s.railLink} aria-current={t.match.test(path) ? 'page' : undefined}>
-              <Icon name={t.icon} />
-              {t.label}
+        <div className={s.railBrand}><Wordmark /><span>CrashØut NetwØrk</span></div>
+        <nav className={s.nav} aria-label="Main">
+          {navigation.map(tab => (
+            <Link key={tab.to} to={tab.to} className={s.navLink} aria-current={tab.match.test(path) ? 'page' : undefined}>
+              <Icon name={tab.icon} size={18} />
+              <span>{tab.label}</span>
             </Link>
           ))}
         </nav>
-        <div className={s.railFoot}>
-          <HeaderMusicPlayer />
-          <IconButton icon="bell" label="Notifications" to="/me#inbox" badge={unread} />
-        </div>
       </aside>
       <header className={s.top}>
-        <Wordmark />
+        <div className={s.mobileBrand}><Wordmark /></div>
+        <div className={s.networkLabel}><span /> CrashØut NetwØrk</div>
         <div className={s.topActions}>
-          <HeaderMusicPlayer />
-          <IconButton icon="library" label="Game library" to="/games" />
-          <IconButton icon="settings" label="Settings" to="/settings" badge={0} />
+          <NetworkMenu type="radio" />
+          <NetworkMenu type="wallet" />
+          {session && <a className={s.utilityButton} href={network.notifications} aria-label="Network notifications"><Icon name="bell" size={16} /></a>}
+          <Link className={s.identity} to={session ? '/me' : `/auth?next=${encodeURIComponent(path)}`} title={identity}>
+            <Icon name="profile" size={16} /><span>{identity}</span>
+          </Link>
         </div>
       </header>
-      <div className={s.main}>{children}</div>
-      <nav className={s.tabs} aria-label="Main">
-        {TABS.map((t) => (
-          <Link key={t.to} to={t.to} className={s.tab} aria-current={t.match.test(path) ? 'page' : undefined}>
-            <Icon name={t.icon} size={22} />
-            {t.label}
-            {t.to === '/me' && unread > 0 && <span className="sr-only">{unread} unread</span>}
-          </Link>
-        ))}
-      </nav>
+      <div className={s.main} id="screen" tabIndex={-1} ref={routeFocus}>{children}</div>
     </div>
   );
 }
 
 export function Sheet({ open, title, onClose, children, tall }: { open: boolean; title: string; onClose: () => void; children: ReactNode; tall?: boolean }) {
+  const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-  if (!open) return null;
+    const panel = dialog.current;
+    if (!panel || !open) return;
+    panel.showModal();
+    return () => panel.close();
+  }, [open]);
   return (
-    <>
-      <div className={s.backdrop} onClick={onClose} aria-hidden />
-      <div className={`${s.sheet} ${tall ? s.sheetTall : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+    <dialog
+      ref={dialog}
+      className={`${s.sheet} ${tall ? s.sheetTall : ''}`}
+      aria-label={title}
+      onCancel={event => { event.preventDefault(); onClose(); }}
+      onClick={event => {
+        if (event.target !== event.currentTarget) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        if (event.clientY < rect.top || event.clientY > rect.bottom || event.clientX < rect.left || event.clientX > rect.right) onClose();
+      }}
+    >
+      {open && <>
         <div className={s.sheetGrip} />
         <div className={s.sheetHead}>
           <h2 className={s.sheetTitle}>{title}</h2>
           <IconButton icon="close" label="Close" onClick={onClose} />
         </div>
         <div className={s.sheetBody}>{children}</div>
-      </div>
-    </>
+      </>}
+    </dialog>
   );
 }
 

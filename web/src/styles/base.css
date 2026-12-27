@@ -18,42 +18,6 @@ body {
   overscroll-behavior-y: none;
 }
 
-/*
- * The room: poured concrete under one warm work light. Layers, top to bottom:
- * the lamp's falloff, fine grain, long low-contrast scuffs, the slab, and a
- * dark edge where the light doesn't reach.
- */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(140% 55% at 50% -12%, rgba(245, 162, 58, 0.085), transparent 62%),
-    radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.55) 100%),
-    var(--grain),
-    var(--scuff),
-    linear-gradient(180deg, #0e0e0c 0%, #090908 55%, var(--void) 100%);
-  transition: background 600ms var(--ease);
-}
-
-/* The light changes with what's happening on the floor. */
-body[data-light='out']::before {
-  background:
-    radial-gradient(140% 55% at 50% -12%, rgba(238, 75, 59, 0.14), transparent 62%),
-    radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.55) 100%),
-    var(--grain),
-    linear-gradient(180deg, #120908 0%, var(--void) 70%);
-}
-body[data-light='standing']::before {
-  background:
-    radial-gradient(140% 55% at 50% -12%, rgba(134, 209, 122, 0.1), transparent 62%),
-    radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.55) 100%),
-    var(--grain),
-    linear-gradient(180deg, #0a0d09 0%, var(--void) 70%);
-}
-
 img, svg { display: block; max-width: 100%; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }

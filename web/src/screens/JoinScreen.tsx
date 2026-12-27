@@ -2,11 +2,11 @@ import { useState, type FormEvent } from 'react';
 import { ApiError, get, post, useSession, type TournamentSummary } from '../lib/api';
 import { useLoad } from '../lib/useLoad';
 import { navigate } from '../lib/router';
-import { BILL_STAMP, STRUCTURE, money, plural, prizeLine, until } from '../lib/format';
+import { BILL_STAMP, plural, until } from '../lib/format';
 import { Button, TextInput } from '../ui/controls';
-import { Empty, Loading, Note, Page, PageHead, Rows, Section, Spec, Stack, Text } from '../ui/layout';
+import { Empty, Loading, Page, PageHead, Rows, Section, Spec, Stack, Text } from '../ui/layout';
 import { Bill } from '../ui/venue';
-import { TournamentRow } from './HubScreen';
+import { TournamentRow } from './TournamentRow';
 import { toast } from '../lib/toast';
 import s from './screens.module.css';
 
@@ -21,7 +21,7 @@ export function JoinScreen() {
   const open = (pub.data?.tournaments ?? []).filter((t) => t.status !== 'FINISHED');
   return (
     <Page>
-      <PageHead title="Join" lede="Got an invite code from a sponsor? Enter it to see the tournament before you join." />
+      <PageHead title="Join" lede="Got an invite code from a host? Enter it to see the tournament before you join." />
       <form className={s.codeForm} onSubmit={submit}>
         <TextInput
           label="Invite code"
@@ -43,6 +43,8 @@ export function JoinScreen() {
       <Section title="Open to everyone">
         {pub.loading && !pub.data ? (
           <Loading />
+        ) : pub.error ? (
+          <Empty title="Tournaments unavailable" action={<Button onClick={() => void pub.reload()}>Retry</Button>}>{pub.error.message}</Empty>
         ) : open.length ? (
           <Rows>
             {open.map((t) => (
@@ -65,9 +67,9 @@ interface InviteInfo {
 }
 
 const REASON: Record<string, string> = {
-  invite_expired: 'This invite has expired. Ask the sponsor for a new link.',
-  invite_used_up: 'This invite has no uses left. Ask the sponsor for a new link.',
-  invite_revoked: 'This invite was replaced by a newer one. Ask the sponsor for the current link.',
+  invite_expired: 'This invite has expired. Ask the host for a new link.',
+  invite_used_up: 'This invite has no uses left. Ask the host for a new link.',
+  invite_revoked: 'This invite was replaced by a newer one. Ask the host for the current link.',
   tournament_closed: 'This tournament is already over.',
 };
 
@@ -82,6 +84,7 @@ export function InviteScreen({ code }: { code: string }) {
     return (
       <Page>
         <PageHead title="Invite not found" lede={info.error.status === 404 ? `No invite uses the code ${code.toUpperCase()}. Check the code and try again.` : info.error.message} />
+        {info.error.status === 0 && <Button onClick={() => void info.reload()}>Retry</Button>}
         <Button to="/join" variant="secondary">
           Enter a different code
         </Button>
@@ -114,11 +117,10 @@ export function InviteScreen({ code }: { code: string }) {
         </Text>
         {t ? (
           <Bill
-            presents={`${t.sponsor.name ?? 'A sponsor'} presents`}
+            presents={t.sponsor.name ? `Hosted by ${t.sponsor.name}` : 'Tournament'}
             title={t.title}
             stamp={BILL_STAMP[t.status]}
             facts={[
-              { label: 'On the line', value: money(t.commitmentCents, t.currency) },
               { label: 'Stages', value: t.stages },
               { label: 'Players', value: `${t.players}/${t.maxPlayers}` },
             ]}
@@ -129,9 +131,7 @@ export function InviteScreen({ code }: { code: string }) {
         {t && (
           <Spec
             items={[
-              ['Prizes', prizeLine(t)],
-              ['Payout', STRUCTURE[t.structure].label],
-              ['Games', t.selection === 'RANDOM' ? 'Random, revealed stage by stage' : 'Picked by the sponsor'],
+              ['Games', t.selection === 'RANDOM' ? 'Random, revealed stage by stage' : 'Picked by the host'],
               ['Rounds', `${t.timer.minSeconds}–${t.timer.maxSeconds}s each`],
               ['Status', t.status === 'RUNNING' ? `Live, stage ${t.currentStage}${t.lateEntry ? ' (late entry open)' : ''}` : t.status === 'LOBBY' ? 'Lobby open' : BILL_STAMP[t.status]],
               ...(d.valid ? ([['Invite', `Expires in ${until(d.invite.expiresAt)}, ${plural(d.invite.remaining, 'use')} left`]] as [string, string][]) : []),
@@ -159,7 +159,6 @@ export function InviteScreen({ code }: { code: string }) {
               </Button>
             </Stack>
           ))}
-        <Note>Prize amounts are commitments made by the sponsor. This app records and calculates them; it does not hold or pay out money.</Note>
       </div>
     </Page>
   );

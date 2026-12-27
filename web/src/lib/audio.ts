@@ -1,9 +1,7 @@
 import { getPrefs } from './prefs';
-import { music } from './music';
 
 /**
- * Short game sound effects are synthesized with WebAudio. Music playback is
- * handled separately by the configurable track player.
+ * Short game sound effects are synthesized with WebAudio.
  * Browsers only allow audio after a tap, so everything starts lazily.
  */
 type Sfx = 'tap' | 'lock' | 'tick' | 'reveal' | 'out' | 'safe' | 'start' | 'cash' | 'burst';
@@ -39,14 +37,6 @@ class Engine {
   unlock() {
     this.ensure();
   }
-
-  get musicPlaying() {
-    return music.getSnapshot().playing;
-  }
-
-  syncMusic() { music.sync(); }
-
-  setMusicVolume(v: number) { music.setVolume(v); }
 
   private env(t: number, peak: number, attack: number, decay: number, bus: AudioNode): GainNode {
     const g = this.ctx!.createGain();
