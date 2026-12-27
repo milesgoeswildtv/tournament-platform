@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react';
-import { GAME_IDS, GAME_META, type GameId } from '@shared/client';
+import { formats, gameCatalog, gamesFor, isArcadeGame, type ArcadeGameId, type CategoryId, type GameDefinition } from '@shared/arcade/catalog';
+import type { GameId } from '@shared/client';
+import { ArenaArt } from '../arena/ArenaScreens';
+import { categories } from '../arena/catalog';
 import { Link } from '../lib/router';
 import { Icon } from '../ui/Icon';
 import { GAME_ACCENT, GameMark, SuitGlyph } from '../ui/GameMark';
@@ -8,24 +11,48 @@ import { Chip, Page, PageHead, Section, Spec, Stack, Text } from '../ui/layout';
 import { NotFound } from './NotFound';
 import s from './screens.module.css';
 
+const reactorArena = categories.find(category => category.id === 'sabotage')!;
+const accent = (id: ArcadeGameId) => id === 'meltdown' ? 'var(--arena-carmine)' : GAME_ACCENT[id];
+
+export function GameCover({ id, size = 48 }: { id: ArcadeGameId; size?: number }) {
+  const art = gameCatalog[id].artwork;
+  return art === 'reactor' ? <span className={s.reactorCover}><ArenaArt category={reactorArena} /></span> : <GameMark id={art} size={size} />;
+}
+
+export function GameLinks({ category }: { category?: CategoryId }) {
+  const games = category ? gamesFor(category) : Object.values(gameCatalog).filter(game => game.status === 'released');
+  return <div className={s.games}>
+    {games.map(game => <Link key={game.id} to={'/games/' + game.id} className={s.gameRow} style={vars({ '--accent': accent(game.id) })}>
+      <GameCover id={game.id} />
+      <div><div className={s.gameName}>{game.title}</div><div className={s.gameTag}>{game.tagline}</div></div>
+      <Icon name="next" size={18} />
+    </Link>)}
+  </div>;
+}
+
 export function LibraryScreen() {
-  return (
-    <Page>
-      <PageHead title="Existing tournament games" lede="Rules for the games used in existing tournament rooms." />
-      <div className={s.games}>
-        {GAME_IDS.map((id) => (
-          <Link key={id} to={`/games/${id}`} className={s.gameRow} style={vars({ '--accent': GAME_ACCENT[id] })}>
-            <GameMark id={id} size={48} />
-            <div>
-              <div className={s.gameName}>{GAME_META[id].name}</div>
-              <div className={s.gameTag}>{GAME_META[id].tagline}</div>
-            </div>
-            <Icon name="next" size={18} />
-          </Link>
-        ))}
-      </div>
-    </Page>
-  );
+  return <Page><PageHead title="Game Library" /><GameLinks /></Page>;
+}
+
+export function GameBriefing({ id, role }: { id: ArcadeGameId; role?: string }) {
+  const game: GameDefinition = gameCatalog[id];
+  return <>
+    <p>{game.objectives}</p>
+    {role && <p><strong>Your seat</strong> · {role}</p>}
+    <Spec items={[
+      ['Formats', game.categories.map(format => formats[format].title).join(' · ')],
+      ['Players', game.participants.min === game.participants.max ? String(game.participants.max) : game.participants.min + '–' + game.participants.max],
+      ['Duration', (id === 'meltdown' ? 'Up to 5 minutes' : 'Up to ' + Math.ceil(game.configuration.durationSeconds / 60) + ' min · ' + game.configuration.roundSeconds + 's per round')],
+      ['Practice', game.bots ? 'Available with bots' : 'Human opponents'],
+    ]} />
+    <h3>Controls</h3>
+    <ul className={s.rules}>{game.controls.map(control => <li key={control}>{control}</li>)}</ul>
+    <h3>Rules</h3>
+    <ol className={s.rules}>{game.rules.map(rule => <li key={rule}>{rule}</li>)}</ol>
+    <p>{game.tieRule}</p>
+    <h3>Progression</h3>
+    <p>{game.progression}</p>
+  </>;
 }
 
 const EXTRA: Partial<Record<GameId, () => ReactNode>> = {
@@ -52,34 +79,24 @@ const EXTRA: Partial<Record<GameId, () => ReactNode>> = {
   ),
 };
 
+
 export function GameDetailScreen({ id }: { id: string }) {
-  const meta = GAME_META[id as GameId];
-  if (!meta) return <NotFound />;
-  const Extra = EXTRA[id as GameId];
-  return (
-    <Page>
-      <div className={s.gameHero} style={vars({ '--accent': GAME_ACCENT[meta.id] })}>
-        <GameMark id={meta.id} size={72} />
-        <PageHead title={meta.name} lede={meta.description} />
-        <Stack row gap={2}>
-          <Chip>Up to {meta.maxRounds} {meta.roundNoun.toLowerCase()}{meta.maxRounds === 1 ? '' : 's'}</Chip>
-          <Chip tone="info">Server decides every outcome</Chip>
-        </Stack>
-      </div>
-      <Section title="How it plays">
-        <ol className={s.rules} style={vars({ '--accent': GAME_ACCENT[meta.id] })}>
-          {meta.instructions.map((r) => (
-            <li key={r}>{r}</li>
-          ))}
-        </ol>
-      </Section>
-      <Section title="Winning and ties">
-        <Spec items={[['Winner', meta.winRule], ['Ties', meta.tieRule]]} />
-      </Section>
-      {Extra && <Extra />}
-      <Button to="/games" variant="ghost" icon="back">
-        All games
-      </Button>
-    </Page>
-  );
+  if (!isArcadeGame(id) || gameCatalog[id].status !== 'released') return <NotFound />;
+  const game = gameCatalog[id];
+  const Extra = id === 'meltdown' ? undefined : EXTRA[id];
+  return <Page>
+    <div className={s.gameHero} style={vars({ '--accent': accent(id) })}>
+      <GameCover id={id} size={72} />
+      <PageHead title={game.title} lede={game.description} />
+      <Stack row gap={2}>{game.categories.map(format => <Chip key={format}>{formats[format].title}</Chip>)}</Stack>
+    </div>
+    <Section title="Match briefing"><GameBriefing id={id} /></Section>
+    {Extra && <Extra />}
+    <Stack row gap={2}>
+      {game.categories.map(format => <Button key={format} variant="primary" to={'/play/create?category=' + format + '&game=' + id}>
+        Create {formats[format].title}
+      </Button>)}
+      <Button to="/games" variant="ghost" icon="back">All games</Button>
+    </Stack>
+  </Page>;
 }

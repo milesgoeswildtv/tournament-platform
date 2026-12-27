@@ -16,7 +16,55 @@
 .gameChoice input { width: 20px; height: 20px; accent-color: var(--fluoro); }
 .gameChoice strong, .gameChoice small, .seat span { display: block; }
 .gameChoice small, .seat span { color: var(--dust); }
-.gameChoice > span:nth-child(2) { flex: 1 1 160px; }
+.poolRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-3);
+}
+.choiceCopy { flex: 1 1 132px; }
+.choiceBriefing summary { cursor: pointer; color: var(--chalk); }
+.choiceBriefing[open] { grid-column: 1 / -1; background: var(--slab); padding: var(--s-4); }
+.choiceBriefing[open] summary { margin-bottom: var(--s-3); }
+.roundHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  flex-wrap: wrap;
+}
+.roundHeader > div { flex: 1 1 160px; }
+.roundHeader h1 { color: var(--accent); }
+.briefing summary {
+  cursor: pointer;
+  padding: var(--s-2) 0;
+  color: var(--chalk);
+  font-weight: 700;
+}
+.briefing[open] summary { margin-bottom: var(--s-3); }
+.briefing h3 { margin-top: var(--s-4); }
+.loadingRail {
+  height: 4px;
+  background: var(--steel);
+  overflow: hidden;
+}
+.loadingRail::after {
+  content: '';
+  display: block;
+  width: 33%;
+  height: 100%;
+  background: var(--arena-ice);
+  animation: arcade-link 1.2s ease-in-out infinite alternate;
+}
+@keyframes arcade-link {
+  from { transform: translateX(0); }
+  to { transform: translateX(200%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loadingRail::after { animation: none; width: 100%; }
+}
+@media (max-width: 480px) {
+  .poolRow { grid-template-columns: minmax(0, 1fr); gap: var(--s-1); }
+}
 .field { display: grid; gap: var(--s-1); color: var(--dust); min-width: 0; }
 .field input, .field select {
   min-width: 0;

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { formats, teamTitles, teams, type ArcadeGameId } from '@shared/arcade/catalog';
+import { formats, gameCatalog, teamTitles, teams, type ArcadeGameId } from '@shared/arcade/catalog';
 import type { ArcadeResult, LobbyCommand, LobbySeat, LobbyView } from '@shared/arcade/protocol';
 import { ArenaHeading } from '../arena/ArenaScreens';
 import { navigate } from '../lib/router';
 import { Button } from '../ui/controls';
 import { Sheet } from '../ui/shell';
+import { GameBriefing, GameCover } from '../screens/LibraryScreen';
 import { gameNames, PoolChoices } from './PlayScreens';
 import { useArcadeRoom } from './useArcadeRoom';
 import { arcadeClients } from './registry';
@@ -81,16 +82,30 @@ function LobbyInvite({ view, send, disabled }: { view: LobbyView; send(command: 
 
 const ending = { meltdown: 'One reactor failed', 'double-meltdown': 'Both reactors failed · Energy tiebreak', energy: 'Decided by generated energy', integrity: 'Decided by remaining integrity', draw: 'Equal finish' };
 
-function Results({ result, host, send, disabled }: { result: ArcadeResult; host: boolean; send(command: LobbyCommand): Promise<boolean>; disabled: boolean }) {
+function Results({ result, myId, host, send, disabled }: { result: ArcadeResult; myId: string; host: boolean; send(command: LobbyCommand): Promise<boolean>; disabled: boolean }) {
   const { game } = result;
-  const Score = arcadeClients[game.gameId].Score;
-  const name = game.winner ? teamTitles[game.winner] + ' WINS' : 'DRAW';
+  const ReactorScore = arcadeClients.meltdown.Score;
+  const ArcadeScore = game.gameId === 'meltdown' ? undefined : arcadeClients[game.gameId].Score;
+  const reactor = game.gameId === 'meltdown' ? game : undefined;
+  const player = result.players.find(person => person.id === myId);
+  const winners = game.gameId === 'meltdown' ? [] : game.winners.flatMap(seat => {
+    const person = result.players.find(player => player.seat === seat);
+    return person ? [person.name] : [];
+  });
+  const title = reactor?.winner ? teamTitles[reactor.winner] + ' WINS'
+    : !winners.length ? 'DRAW' : winners.length === 1 ? winners[0] + ' WINS' : 'SHARED VICTORY';
+  const summary = game.gameId === 'meltdown' ? ending[game.reason] : game.summary;
+  const status = result.outcome === 'draw' ? 'Draw' : player?.won ? 'Victory' : 'Defeat';
+  const leave = (path: string) => void send({ type: 'leave' }).then(left => { if (left) navigate(path); });
+
   return <div className={a.stack}>
-    <div className={a.winner} data-team={game.winner ?? undefined}>
-      <p className={a.micro}>{result.practice ? 'Practice results' : 'Match results'}</p>
-      <h1 className={a.display}>{name}</h1><p>{ending[game.reason]}</p>
+    <div className={a.winner} data-team={reactor?.winner ?? undefined}>
+      <p className={a.micro}>{result.practice ? 'Practice results' : 'Match results'} · {gameCatalog[game.gameId].title}</p>
+      <h1 className={a.display}>{title}</h1>
+      <p>{status} · {summary}</p>
     </div>
-    <Score score={game} />
+    {game.gameId === 'meltdown' ? <ReactorScore score={game} /> : ArcadeScore && <ArcadeScore score={game} players={result.players} />}
+    {reactor && (
     <div className={a.twoColumns}>
       {teams.map(team => <section key={team} className={s.teamPanel} data-team={team}>
         <h2>{teamTitles[team]}</h2>
@@ -102,13 +117,22 @@ function Results({ result, host, send, disabled }: { result: ArcadeResult; host:
         ))}</ul>
       </section>)}
     </div>
-    <p className={a.helper}>{result.practice ? 'Practice results are separate from competitive records.' : 'Results count toward your SABØTAGE record.'}</p>
+    )}
+    <p className={a.helper}>{result.practice ? 'Practice results are separate from competitive records.' : 'Results count toward your SABØTAGE game record.'}</p>
     <div className={a.actionRow}>
       {host && <Button variant="primary" disabled={disabled} onClick={() => void send({ type: 'rematch' })}>Rematch</Button>}
-      <Button disabled={disabled} onClick={() => void send({ type: 'leave' }).then(left => { if (left) navigate('/play'); })}>Return to Play</Button>
+      <Button disabled={disabled} onClick={() => leave('/play')}>Return to Play</Button>
+      <Button disabled={disabled} onClick={() => leave('/')}>SABØTAGE Home</Button>
     </div>
     {!host && <p>Waiting for the host to reopen the lobby.</p>}
   </div>;
+}
+
+function MatchBriefing({ id, role }: { id: ArcadeGameId; role?: string }) {
+  return <details className={s.briefing}>
+    <summary>{gameCatalog[id].title} briefing</summary>
+    <GameBriefing id={id} role={role} />
+  </details>;
 }
 
 export function ArcadeRoomScreen({ id }: { id: string }) {
@@ -152,12 +176,16 @@ export function ArcadeRoomScreen({ id }: { id: string }) {
   </main>;
 
   const host = view.host === view.me;
-  const mine = view.seats.find(seat => seat.player?.id === view.me)?.player;
+  const ownSeat = view.seats.find(seat => seat.player?.id === view.me);
+  const mine = ownSeat?.player;
+  const role = ownSeat?.team ? teamTitles[ownSeat.team] + ' · ' + ownSeat.label : ownSeat?.label;
   const waiting = view.phase === 'waiting' || view.phase === 'ready';
   const ready = view.seats.filter(seat => seat.player?.ready && seat.player.connected && !seat.player.left).length;
   const disabled = pending || room.connection !== 'connected';
   const game = view.game;
-  const Game = game ? arcadeClients[game.gameId].Game : undefined;
+  const Reactor = arcadeClients.meltdown.Game;
+  const Game = game && game.gameId !== 'meltdown' ? arcadeClients[game.gameId].Game : undefined;
+  const act = (action: unknown) => void send({ type: 'action', matchId: view.matchId!, action });
 
   return (
     <main className={`${a.screen} ${s.workspace}`} ref={canvas} data-expanded={expanded}>
@@ -188,14 +216,26 @@ export function ArcadeRoomScreen({ id }: { id: string }) {
             </>}
           </div>
         </section>
+        <section className={a.panel}><h2>Game pool</h2>
+          {view.pool.map(id => <MatchBriefing key={id} id={id} role={role} />)}
+        </section>
         <LobbySlots lobby={view} disabled={disabled} move={seat => void send({ type: 'seat', seat })} />
         <LobbyInvite view={view} disabled={disabled} send={send} />
       </>}
-      {view.phase === 'loading' && <ArenaHeading title="Loading match" description={view.loadingSeconds ? `Reactor stations open in ${view.loadingSeconds}s.` : 'Opening reactor stations…'} />}
-      {view.phase === 'playing' && game && Game && <Game game={game} room={view} disabled={disabled}
-        act={action => void send({ type: 'action', matchId: view.matchId!, action })} chat={text => send({ type: 'chat', text })} />}
-      {view.phase === 'completed' && <ArenaHeading title="Match complete" description="Preparing the result and revealing allegiances." />}
-      {view.phase === 'results' && view.result && <Results result={view.result} host={host} send={send} disabled={disabled} />}
+      {view.phase === 'loading' && <section className={a.panel} aria-label="Loading match">
+        <div className={s.loadingRail} aria-hidden="true" />
+        {view.selectedGame && <GameCover id={view.selectedGame} size={64} />}
+        <ArenaHeading title="Loading match" description={view.selectedGame ? gameCatalog[view.selectedGame].title : gameNames(view.pool)} />
+        <p role="status">{view.occupied} seats synchronized · Game initialized · {view.loadingSeconds ? 'Opening in ' + view.loadingSeconds + 's' : 'Opening match'}</p>
+        {view.selectedGame && <MatchBriefing id={view.selectedGame} role={role} />}
+      </section>}
+      {view.phase === 'playing' && game && (
+        game.gameId === 'meltdown' ? <Reactor game={game} room={view} disabled={disabled}
+          act={act} chat={text => send({ type: 'chat', text })} /> : Game && <Game game={game} room={view} act={act} disabled={disabled} />
+      )}
+      {view.phase === 'completed' && <ArenaHeading title="Match complete"
+        description={view.category === 'sabotage' ? 'Preparing results and allegiance reveals.' : 'Preparing results.'} />}
+      {view.phase === 'results' && view.result && <Results result={view.result} myId={view.me} host={host} send={send} disabled={disabled} />}
       {view.phase === 'closed' && <><ArenaHeading title="Lobby closed" description={view.reason} /><div className={a.actionRow}><Button to="/play">Return to Play</Button></div></>}
       <Sheet open={!!confirm} title={confirm === 'cancel' ? 'Close the lobby?' : 'Leave the lobby?'} onClose={() => setConfirm(undefined)}>
         <div className={a.actionRow}>
@@ -208,7 +248,7 @@ export function ArcadeRoomScreen({ id }: { id: string }) {
       </Sheet>
       <Sheet open={editing} title="Game pool" onClose={() => setEditing(false)}>
         <div className={a.stack}>
-          <PoolChoices category={view.category} selected={pool} onChange={setPool} disabled={disabled} />
+          <PoolChoices category={view.category} mode={view.mode} selected={pool} onChange={setPool} disabled={disabled} />
           <Button disabled={!pool.length || disabled} onClick={() => void send({ type: 'pool', pool }).then(ok => { if (ok) setEditing(false); })}>Save pool</Button>
         </div>
       </Sheet>

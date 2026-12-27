@@ -1,3 +1,5 @@
+import type { RoomView } from '../room';
+import type { GameId } from '../types';
 import type { ArcadeGameId, CategoryId, Matchmaking, SeatDefinition, TeamId } from './catalog';
 import type { MeltdownResult, MeltdownView, ResultPlayer } from './meltdown';
 
@@ -16,11 +18,30 @@ export interface LobbySummary {
   capacity: number;
 }
 // Game modules contribute their own discriminated view/result types here.
-export type ArcadeGameView = MeltdownView;
-export type ArcadeGameResult = MeltdownResult;
+export interface RoundGameView {
+  gameId: GameId;
+  phase: 'round' | 'reveal';
+  stage: NonNullable<RoomView['stage']>;
+  me: NonNullable<RoomView['me']>;
+  phaseEndsAt: number;
+  serverNow: number;
+}
+export interface RoundGameResult {
+  gameId: GameId;
+  schema: 'arcade.rounds.result.v1';
+  rounds: number;
+  ranking: string[];
+  winners: string[];
+  metrics: Record<string, Record<string, number>>;
+  summary: string;
+}
+export type ArcadeGameView = MeltdownView | RoundGameView;
+export type ArcadeGameResult = MeltdownResult | RoundGameResult;
 export interface MatchParticipant extends SeatDefinition { seat: string; allegiance?: TeamId }
 export interface ArcadeRank { name: string; tag: string; played: number; wins: number }
 export interface ArcadeRecord { category: CategoryId; role: SeatDefinition['role']; played: number; wins: number }
+
+export interface ArcadeGameRecord extends ArcadeRecord { gameId: ArcadeGameId }
 
 export interface ArcadeResult {
   id: string;
@@ -38,6 +59,7 @@ export interface LobbyView extends LobbySummary {
   loadingSeconds?: number;
   game?: ArcadeGameView;
   matchId?: string;
+  selectedGame?: ArcadeGameId;
   result?: ArcadeResult;
   reason?: string;
   chat: { id: number; name: string; text: string; team: TeamId }[];
@@ -49,6 +71,6 @@ export type LobbyCommand =
   | { type: 'ready'; ready: boolean }
   | { type: 'pool'; pool: string[] }
   | { type: 'start' | 'rematch' | 'leave' | 'cancel' }
-  | { type: 'action'; action: string; matchId: string }
+  | { type: 'action'; action: unknown; matchId: string }
   | { type: 'chat'; text: string }
   | { type: 'callout'; playerTag: string };

@@ -1,5 +1,5 @@
 import { formats, gameCatalog, isCategory, seatsFor, type ArcadeGameId, type CategoryId, type Matchmaking } from '../../../shared/src/arcade/catalog';
-import type { ArcadePlayer, ArcadeRank, ArcadeRecord, IncomingCallout, LobbyPhase, LobbySummary } from '../../../shared/src/arcade/protocol';
+import type { ArcadeGameRecord, ArcadePlayer, ArcadeRank, ArcadeRecord, IncomingCallout, LobbyPhase, LobbySummary } from '../../../shared/src/arcade/protocol';
 import { requireUser, userFromToken, type UserRow } from '../auth';
 import { HttpError, corsHeaders, json, readJson, type RouteCtx, type Router } from '../http';
 import { newInviteCode, rateLimit } from '../security';
@@ -122,11 +122,19 @@ async function socket(c: RouteCtx) {
 
 async function records(c: RouteCtx) {
   const user = await requireUser(c);
-  const rows = await c.env.DB.prepare(`SELECT r.category, p.role, COUNT(*) AS played, SUM(p.outcome='win') AS wins
+  const rows = await c.env.DB.prepare(`SELECT r.game AS gameId, r.category, p.role, COUNT(*) AS played, SUM(p.outcome='win') AS wins
     FROM arcade_result_players p JOIN arcade_results r ON r.id=p.match_id
-    WHERE p.player_id=? AND r.practice=0 AND p.outcome!='left' GROUP BY r.category,p.role`)
-    .bind(user.id).all<ArcadeRecord>();
-  return json({ records: rows.results });
+    WHERE p.player_id=? AND r.practice=0 AND p.outcome!='left' GROUP BY r.game,r.category,p.role`)
+    .bind(user.id).all<ArcadeGameRecord>();
+  const records = new Map<string, ArcadeRecord>();
+  for (const { category, role, played, wins } of rows.results) {
+    const key = category + ':' + role;
+    const total = records.get(key) ?? { category, role, played: 0, wins: 0 };
+    total.played += played;
+    total.wins += wins;
+    records.set(key, total);
+  }
+  return json({ records: Array.from(records.values()), games: rows.results });
 }
 
 async function rankings(c: RouteCtx) {

@@ -31,7 +31,10 @@ try {
     await page.getByRole('link', { name: 'Back to Play' }).click();
     await page.getByRole('link', { name: 'Create Game', exact: true }).click();
     await page.getByRole('button', { name: /1V1/ }).click();
-    await expect(page.getByText('There are no released 1V1 games yet.')).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: /Zero Hour/ })).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: /Wrong Way/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Select all available games' }).click();
+    await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(9);
     await page.getByRole('button', { name: /SABØTAGE 6 competitors/ }).click();
     if (name === 'mobile') await page.getByRole('button', { name: 'Select all available games' }).click();
     else await page.getByRole('checkbox', { name: /MELTDØWN/ }).check();

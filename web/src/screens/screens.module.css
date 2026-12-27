@@ -250,3 +250,15 @@
 .musicRouting > div { display: grid; gap: var(--s-2); }
 .musicRouting h3 { margin: 0; font-family: var(--f-display); font-size: var(--t-xl); text-transform: uppercase; }
 .musicRouting p { margin: 0; color: var(--dust); font-size: var(--t-sm); }
+
+.reactorCover {
+  display: block;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: 72px;
+  height: 50px;
+  background: var(--char);
+  border: 1px solid var(--steel);
+}
+.gameHero .reactorCover { width: min(100%, 280px); height: 112px; }

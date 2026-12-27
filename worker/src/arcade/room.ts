@@ -138,7 +138,7 @@ export class ArcadeRoom {
         return rematch(s, now);
       case 'action':
         if (Object.keys(body).some(key => !['type', 'matchId', 'action'].includes(key))) break;
-        return action(s, id, body.matchId, body.action);
+        return action(s, id, body.matchId, body.action, now);
       case 'chat':
         return sendChat(s, id, body.text, now);
       case 'callout':

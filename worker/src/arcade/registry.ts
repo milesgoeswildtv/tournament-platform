@@ -1,44 +1,46 @@
 import { gameCatalog, type ArcadeGameId } from '../../../shared/src/arcade/catalog';
 import type { ArcadeGameResult, ArcadeGameView, MatchParticipant } from '../../../shared/src/arcade/protocol';
+import { GAME_IDS, type GameId } from '../../../shared/src/types';
 import * as meltdown from './meltdown';
+import { roundGame } from './roundGame';
 
-interface Module<State, View extends ArcadeGameView, Result extends ArcadeGameResult> {
-  initialize(): State;
-  step(state: State): Result | null;
-  view(state: State, participant: MatchParticipant): View;
-  act(state: State, participant: MatchParticipant, action: string): string | null;
-  botAction(view: View, participant: MatchParticipant): string | undefined;
-  winners(result: Result, roster: MatchParticipant[]): string[];
+export interface Initialization {
+  startedAt: number;
+  scale: number;
+  roster: MatchParticipant[];
+  bots: string[];
 }
 
-interface ServerGame {
-  initialize(): unknown;
-  advance(state: unknown, roster: MatchParticipant[]): { result: ArcadeGameResult; winners: string[] } | null;
-  view(state: unknown, participant: MatchParticipant): ArcadeGameView;
-  act(state: unknown, participant: MatchParticipant, action: string): string | null;
-  playBot(state: unknown, participant: MatchParticipant): void;
+export interface FinishedGame { result: ArcadeGameResult; winners: string[] }
+
+export interface ServerGame {
+  initialize(context: Initialization): unknown;
+  advance(state: unknown, roster: MatchParticipant[], now: number): FinishedGame | null;
+  view(state: unknown, participant: MatchParticipant, now: number): ArcadeGameView;
+  act(state: unknown, participant: MatchParticipant, action: unknown, now: number): string | null;
+  // Fixed-step games use the room clock. Deadline-based games can also ask for
+  // a wakeup between ticks, e.g. a cash-out cutoff measured in milliseconds.
+  nextDeadline?(state: unknown): number;
+  playBot?(state: unknown, participant: MatchParticipant): void;
 }
 
-// The registry selects the module that created the checkpoint. Game-specific state
-// stays opaque to the room itself, including when it wakes from durable storage.
-function register<State, View extends ArcadeGameView, Result extends ArcadeGameResult>(
-  module: Module<State, View, Result>,
-): ServerGame {
-  return {
-    initialize: () => module.initialize(),
-    view: (state, participant) => module.view(state as State, participant),
-    act: (state, participant, action) => module.act(state as State, participant, action),
+const rounds = Object.fromEntries(GAME_IDS.map(id => [id, roundGame(id)])) as Record<GameId, ServerGame>;
+type ReactorState = ReturnType<typeof meltdown.initialize>;
+
+export const serverGames: Record<ArcadeGameId, ServerGame> = {
+  ...rounds,
+  [gameCatalog.meltdown.id]: {
+    initialize: () => meltdown.initialize(),
+    view: (state, participant) => meltdown.view(state as ReactorState, participant),
+    act: (state, participant, action) => typeof action === 'string'
+      ? meltdown.act(state as ReactorState, participant, action) : 'Choose an available reactor action.',
     playBot(state, participant) {
-      const intent = module.botAction(module.view(state as State, participant), participant);
-      if (intent) module.act(state as State, participant, intent);
+      const intent = meltdown.botAction(meltdown.view(state as ReactorState, participant), participant);
+      if (intent) meltdown.act(state as ReactorState, participant, intent);
     },
     advance(state, roster) {
-      const result = module.step(state as State);
-      return result ? { result, winners: module.winners(result, roster) } : null;
+      const result = meltdown.step(state as ReactorState);
+      return result ? { result, winners: meltdown.winners(result, roster) } : null;
     },
-  };
-}
-
-export const serverGames = {
-  [gameCatalog.meltdown.id]: register(meltdown),
-} satisfies Record<ArcadeGameId, ServerGame>;
+  },
+};
