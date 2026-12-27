@@ -39,6 +39,7 @@ jobs:
           npm run test:telegram-ui
           npm run test:discord-ui
           npm run test:crashout-ui
+          npm run test:arcade-ui
       - uses: actions/upload-artifact@v4
         if: always()
         with:

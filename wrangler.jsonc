@@ -20,9 +20,9 @@
     }
   ],
   "durable_objects": {
-    "bindings": [{ "name": "ROOMS", "class_name": "TournamentRoom" }]
+    "bindings": [{ "name": "ROOMS", "class_name": "TournamentRoom" }, { "name": "ARCADE", "class_name": "ArcadeRoom" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TournamentRoom"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TournamentRoom"] }, { "tag": "v2", "new_sqlite_classes": ["ArcadeRoom"] }],
   "env": {
     "dev": {
       "vars": {
@@ -34,7 +34,7 @@
       "d1_databases": [
         { "binding": "DB", "database_name": "tournament-platform-dev", "database_id": "local", "migrations_dir": "migrations" }
       ],
-      "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "TournamentRoom" }] }
+      "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "TournamentRoom" }, { "name": "ARCADE", "class_name": "ArcadeRoom" }] }
     }
   }
   // Secrets (wrangler secret put …): TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, SHYST_KEY_ISSUER_SECRET, CRASHOUT_SHYST_ADAPTER_KEY.

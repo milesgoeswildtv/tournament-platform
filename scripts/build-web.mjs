@@ -48,6 +48,8 @@ const result = await esbuild.build({
   logLevel: 'warning',
 });
 
+const serverEntry = Object.keys(result.metafile.inputs).find(input => input.includes('worker/src/arcade/'));
+if (serverEntry) throw new Error('A server-only arcade module was included in the browser build.');
 const outputs = Object.keys(result.metafile.outputs).map((p) => p.replace(/^.*web\/dist/, ''));
 const js = outputs.find((p) => p.endsWith('.js'));
 const css = outputs.find((p) => p.endsWith('.css'));

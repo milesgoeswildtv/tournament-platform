@@ -8,7 +8,7 @@ import { network } from '../lib/network';
 import s from './shell.module.css';
 
 const navigation: { to: string; label: string; icon: IconName; match: RegExp }[] = [
-  { to: '/', label: 'Play', icon: 'play', match: /^\/$|^\/(play|games)(\/|$)/ },
+  { to: '/play', label: 'Play', icon: 'play', match: /^\/$|^\/(play|games)(\/|$)/ },
   { to: '/callouts', label: 'CALLØUTS', icon: 'chat', match: /^\/callouts$/ },
   { to: '/tournaments', label: 'Tournaments', icon: 'trophy', match: /^\/(tournaments|join|j|t)(\/|$)/ },
   { to: '/ranks', label: 'Rankings', icon: 'ranks', match: /^\/ranks$/ },

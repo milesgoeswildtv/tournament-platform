@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "SABØTAGE competitive arcade.",
+  "description": "SAB\u00d8TAGE competitive arcade.",
   "scripts": {
     "dev:api": "wrangler dev --env dev --local --persist-to .wrangler/state",
     "dev:web": "vite --config web/vite.config.ts",
@@ -17,18 +17,20 @@
     "deploy:api": "wrangler deploy",
     "deploy:web": "npm run build:web && wrangler pages deploy web/dist --project-name tournament-platform",
     "telegram:setup": "node scripts/telegram-setup.mjs",
-    "test:unit": "node --experimental-sqlite --no-warnings --import tsx --test tests/games.test.ts tests/results.test.ts tests/room.test.ts tests/telegram.test.ts",
-    "test:integration": "node --experimental-sqlite --no-warnings --import tsx --test --test-concurrency=1 tests/integration.test.ts tests/identity.test.ts tests/discord.test.ts tests/crashout-link.test.ts tests/crashout-oidc.test.ts",
+    "test:unit": "node --experimental-sqlite --no-warnings --import tsx --test tests/games.test.ts tests/results.test.ts tests/room.test.ts tests/telegram.test.ts tests/meltdown.test.ts",
+    "test:integration": "node --experimental-sqlite --no-warnings --import tsx --test --test-concurrency=1 tests/integration.test.ts tests/identity.test.ts tests/discord.test.ts tests/crashout-link.test.ts tests/crashout-oidc.test.ts tests/arcade.test.ts",
     "build:web:vite": "vite build --config web/vite.config.ts",
     "typecheck:offline": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.local.json --noEmit",
-    "test:all": "npm run test:unit && npm run test:integration && npm run build:web && npm run test:ui && npm run test:telegram-ui && npm run test:discord-ui && npm run test:crashout-ui",
+    "test:all": "npm run test:unit && npm run test:integration && npm run build:web && npm run test:ui && npm run test:telegram-ui && npm run test:discord-ui && npm run test:crashout-ui && npm run test:arcade-ui",
     "shots": "node --experimental-sqlite --no-warnings --import tsx scripts/shots.ts",
     "test:telegram-ui": "node --experimental-sqlite --no-warnings --import tsx scripts/e2e-telegram.ts",
     "check:design": "node scripts/check-css.mjs",
     "icons": "node --import tsx scripts/icons.ts",
     "test:discord-ui": "node --experimental-sqlite --no-warnings --import tsx scripts/e2e-discord.ts",
     "test:crashout-ui": "node --experimental-sqlite --no-warnings --import tsx scripts/e2e-crashout-link.ts",
-    "build": "wrangler deploy --dry-run"
+    "build": "wrangler deploy --dry-run",
+    "test:arcade-ui": "node --experimental-sqlite --no-warnings --import tsx scripts/e2e-arcade.ts",
+    "dev:play": "node --experimental-sqlite --no-warnings --import tsx dev/play.ts"
   },
   "dependencies": {
     "react": "^19.2.0",
