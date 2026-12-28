@@ -8,7 +8,7 @@
   "observability": { "enabled": true },
   "vars": {
     "ENVIRONMENT": "production",
-    "APP_URL": "https://tournament-platform.pages.dev",
+    "APP_URL": "https://tournament-platform-9fd.pages.dev",
     "ALLOWED_ORIGINS": "",
   },
   "d1_databases": [
