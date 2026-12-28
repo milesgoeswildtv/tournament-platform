@@ -1,5 +1,5 @@
 import { gameCatalog, formats } from '@shared/arcade/catalog';
-import type { ArcadeRecord } from '@shared/arcade/protocol';
+import type { ArcadeGameRecord, ArcadeRecord } from '@shared/arcade/protocol';
 import { network } from '../lib/network';
 import { useEffect } from 'react';
 import { get, post, useSession, type Stats, type TournamentSummary } from '../lib/api';
@@ -33,6 +33,11 @@ function record(st: Stats | undefined): [string, string | number][] {
   ] as [string, string | number][];
 }
 
+function describeRecord(rows: ArcadeRecord[]) {
+  return rows.reduce((sum, row) => sum + row.wins, 0) + ' wins · '
+    + rows.reduce((sum, row) => sum + row.played, 0) + ' matches';
+}
+
 export function ProfileScreen({ tag }: { tag?: string }) {
   const session = useSession();
   if (!session && !tag) {
@@ -46,7 +51,7 @@ function MyProfile() {
   const session = useSession();
   const me = useLoad(() => get<{ stats: Stats; telegram: { configured: boolean; linked: boolean } }>('/api/me'));
   const list = useLoad(() => get<{ tournaments: TournamentSummary[] }>('/api/tournaments?scope=mine'));
-  const arcade = useLoad(() => get<{ records: ArcadeRecord[] }>('/api/play/records'));
+  const arcade = useLoad(() => get<{ records: ArcadeRecord[]; games: ArcadeGameRecord[] }>('/api/play/records'));
   const notes = useLoad(() => get<{ notifications: Note[] }>('/api/me/notifications'));
   const unread = (notes.data?.notifications ?? []).some((n) => !n.read_at);
   useEffect(() => {
@@ -71,15 +76,17 @@ function MyProfile() {
       <Section title="Category records" aside={<a href={network.account}>Network profile</a>}>
         {arcade.loading && !arcade.data ? <Loading /> : arcade.error
           ? <Empty title="Arcade record unavailable" action={<Button onClick={() => void arcade.reload()}>Retry</Button>}>{arcade.error.message}</Empty>
-          : <Spec items={Object.values(gameCatalog).flatMap(game => {
-              const rows = (arcade.data?.records ?? []).filter(result => result.category === game.category);
-              const describe = (group: ArcadeRecord[]) => `${group.reduce((total, result) => total + result.wins, 0)} wins · ${group.reduce((total, result) => total + result.played, 0)} matches`;
-              return [
-                [`${formats[game.category].title} competitor`, describe(rows.filter(result => result.role !== 'saboteur'))],
-                [`${formats[game.category].title} saboteur`, describe(rows.filter(result => result.role === 'saboteur'))],
-              ] as [string, string][];
+          : <Spec items={Object.entries(formats).flatMap(([id, format]): [string, string][] => {
+              const rows = (arcade.data?.records ?? []).filter(result => result.category === id);
+              const competitors: [string, string] = [format.title + ' competitor', describeRecord(rows.filter(row => row.role !== 'saboteur'))];
+              return format.saboteurs ? [competitors, [format.title + ' saboteur', describeRecord(rows.filter(row => row.role === 'saboteur'))]] : [competitors];
             })} />}
       </Section>
+      {arcade.data && <Section title="Game records">
+        <Spec items={Object.values(gameCatalog).map(game => [
+          game.title, describeRecord((arcade.data?.games ?? []).filter(row => row.gameId === game.id)),
+        ])} />
+      </Section>}
       {me.error && <Empty title="Tournament statistics unavailable" action={<Button onClick={() => void me.reload()}>Retry</Button>}>{me.error.message}</Empty>}
       <Section title="Tournament history" aside={history.length || undefined}>
         {list.error ? <Empty title="Tournament history unavailable" action={<Button onClick={() => void list.reload()}>Retry</Button>}>{list.error.message}</Empty>

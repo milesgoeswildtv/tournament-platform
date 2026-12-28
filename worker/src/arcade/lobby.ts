@@ -1,5 +1,5 @@
-import { formats, gamesFor, gameCatalog, isCategory, isMatchmaking, seatsFor, type ArcadeGameId, type CategoryId, type Matchmaking, type TeamId } from '../../../shared/src/arcade/catalog';
-import type { ArcadeGameResult, ArcadePlayer, ArcadeResult, LobbyPhase, LobbySummary, LobbyView } from '../../../shared/src/arcade/protocol';
+import { formats, gamesFor, gameCatalog, isCategory, isMatchmaking, seatsFor, type GameDefinition, type ArcadeGameId, type CategoryId, type Matchmaking, type TeamId } from '../../../shared/src/arcade/catalog';
+import type { ArcadeGameResult, ArcadePlayer, ArcadeResult, LobbyPhase, LobbySummary, LobbyView, MatchParticipant } from '../../../shared/src/arcade/protocol';
 import { pick, secureRng, shuffle } from '../../../shared/src/rng';
 import { HttpError } from '../http';
 import { serverGames } from './registry';
@@ -10,6 +10,7 @@ const lobbyLifetime = 90 * MINUTE;
 const resultsLifetime = 30 * MINUTE;
 const hostGrace = 30_000;
 const loadMs = 4000;
+const loadTimeoutMs = 20_000;
 const revealMs = 1500;
 
 export interface Configuration {
@@ -35,6 +36,7 @@ interface Match {
   alliances: Record<string, TeamId>;
   runtime: unknown;
   tick: number;
+  preparation?: { ready: string[]; expiresAt: number };
 }
 
 export interface LobbyState {
@@ -55,15 +57,15 @@ export interface LobbyState {
 function validation(message: string): never { throw new HttpError(400, 'invalid_lobby', message); }
 
 export function validatePool(category: CategoryId, mode: Matchmaking, input: unknown): ArcadeGameId[] {
-  const pool = input === 'all' ? gamesFor(category).map(game => game.id) : input;
+  const pool = input === 'all' ? gamesFor(category, mode).map(game => game.id) : input;
   if (!Array.isArray(pool) || !pool.length || pool.length > 30 || new Set(pool).size !== pool.length) validation('Choose at least one approved game.');
   const format = formats[category];
   for (const key of pool) {
     if (typeof key !== 'string' || !Object.hasOwn(gameCatalog, key)) validation('This game is unavailable.');
-    const game = gameCatalog[key as ArcadeGameId];
+    const game: GameDefinition = gameCatalog[key as ArcadeGameId];
     const capacity = format.competitors + format.saboteurs;
-    if (game.status !== 'released' || game.category !== category || !game.matchmaking.some(option => option === mode)
-      || game.participants.competitors !== format.competitors || game.participants.saboteurs !== format.saboteurs
+    if (game.status !== 'released' || !game.categories.includes(category) || !game.matchmaking.some(option => option === mode)
+      || (game.participants.competitors !== undefined && game.participants.competitors !== format.competitors) || game.participants.saboteurs !== format.saboteurs
       || capacity < game.participants.min || capacity > game.participants.max || (mode === 'practice' && !game.bots)) {
       validation('This game is unavailable for that category or matchmaking option.');
     }
@@ -154,7 +156,17 @@ export function changePool(s: LobbyState, pool: unknown, now: number) {
   resetReady(s, now);
 }
 
-export function launch(s: LobbyState, now: number, scale: number) {
+function matchRoster(s: LobbyState, alliances: Match['alliances']): MatchParticipant[] {
+  return seatsFor(s.config.category).map(seat => ({ ...seat, seat: seat.id, allegiance: alliances[seat.id] }));
+}
+
+function initialize(s: LobbyState, match: Match, scale: number) {
+  const roster = matchRoster(s, match.alliances);
+  const bots = roster.filter(seat => s.players[seat.seat].bot).map(seat => seat.seat);
+  return serverGames[match.game].initialize({ startedAt: match.startedAt, scale, roster, bots });
+}
+
+export function launch(s: LobbyState, now: number, scale: number, synchronize = false) {
   if (!canStart(s)) fail('Every required seat must be filled, connected and ready.');
   const game = pick(secureRng, s.config.pool);
   validatePool(s.config.category, s.config.mode, [game]);
@@ -162,11 +174,34 @@ export function launch(s: LobbyState, now: number, scale: number) {
   const alliances: Match['alliances'] = {};
   shuffle(secureRng, saboteurs).forEach((seat, index) => { alliances[seat.id] = index < saboteurs.length / 2 ? 'carmine' : 'ice'; });
   const readyAt = now + Math.max(200, Math.round(loadMs * scale));
-  // Publish the match only after its game module has initialized.
+  const match: Match = { id: crypto.randomUUID(), game, readyAt, startedAt: readyAt, alliances, tick: 0, runtime: undefined };
+  if (synchronize) match.preparation = { ready: [], expiresAt: now + Math.max(3500, Math.round(loadTimeoutMs * scale)) };
+  else match.runtime = initialize(s, match, scale);
   s.reason = undefined;
-  s.match = { id: crypto.randomUUID(), game, readyAt, startedAt: readyAt, alliances, tick: 0, runtime: serverGames[game].initialize() };
+  s.match = match;
   s.phase = 'loading';
   s.chat = [];
+}
+
+export function prepared(s: LobbyState, id: string, matchId: unknown) {
+  const mine = member(s, id);
+  const match = s.match;
+  if (s.phase !== 'loading' || !match?.preparation || match.id !== matchId || !mine || mine[1].awaySince !== null) {
+    fail('This client is not loading the current match.');
+  }
+  if (!match.preparation.ready.includes(id)) match.preparation.ready.push(id);
+}
+
+function clientsReady(s: LobbyState, match: Match) {
+  const preparation = match.preparation;
+  return !preparation || present(s).every(p => p.bot || preparation.ready.includes(p.id));
+}
+
+function abortMatch(s: LobbyState, now: number, reason: string) {
+  s.match = undefined;
+  s.phase = 'waiting';
+  resetReady(s, now);
+  s.reason = reason;
 }
 
 export function rematch(s: LobbyState, now: number) {
@@ -184,12 +219,7 @@ export function connection(s: LobbyState, actor: string, connected: boolean, now
   if (!seat) return;
   const player = seat[1];
   player.awaySince = connected ? null : player.awaySince ?? now;
-  if (!connected && s.phase === 'loading') {
-    s.match = undefined;
-    s.phase = 'waiting';
-    resetReady(s, now);
-    s.reason = 'A player disconnected during loading. Confirm readiness to try again.';
-  }
+  if (!connected && s.phase === 'loading') abortMatch(s, now, 'A player disconnected during loading. Confirm readiness to try again.');
   if (!connected && isWaiting(s)) player.ready = false;
 }
 
@@ -202,11 +232,7 @@ function makeHost(s: LobbyState, except?: string) {
 export function leave(s: LobbyState, actor: string, now: number) {
   const mine = member(s, actor);
   if (!mine) return;
-  if (s.phase === 'loading') {
-    s.match = undefined;
-    s.phase = 'waiting';
-    s.reason = 'A player left during loading.';
-  }
+  if (s.phase === 'loading') abortMatch(s, now, 'A player left during loading.');
   if (isWaiting(s)) {
     delete s.players[mine[0]];
     resetReady(s, now);
@@ -228,6 +254,11 @@ export function close(s: LobbyState, reason: string) {
 
 function finish(s: LobbyState, game: ArcadeGameResult, winningSeats: string[], now: number, scale: number) {
   const match = s.match!;
+  if (game.gameId !== match.game || game.schema !== gameCatalog[match.game].resultSchema.id
+      || new Set(winningSeats).size !== winningSeats.length || winningSeats.some(seat => !Object.hasOwn(s.players, seat))) {
+    abortMatch(s, now, 'The result could not be validated. Confirm readiness to try again.');
+    return;
+  }
   const players = seatsFor(s.config.category).map(seat => {
     const p = s.players[seat.id];
     const allegiance = match.alliances[seat.id];
@@ -258,17 +289,38 @@ export function advance(s: LobbyState, now: number, scale: number) {
   if (s.phase === 'results' && now >= s.deadline) close(s, 'The rematch window ended.');
   const match = s.match;
   if (!match) return;
-  if (s.phase === 'loading' && now >= match.readyAt) s.phase = 'playing';
+  if (s.phase === 'loading') {
+    if (!clientsReady(s, match)) {
+      if (now >= match.preparation!.expiresAt) abortMatch(s, now, 'Game clients did not finish loading. Confirm readiness to try again.');
+      return;
+    }
+    if (now < match.readyAt) return;
+    if (match.preparation) {
+      match.startedAt = now;
+      try { match.runtime = initialize(s, match, scale); }
+      catch {
+        abortMatch(s, now, 'Game initialization failed. Confirm readiness to try again.');
+        return;
+      }
+      match.preparation = undefined;
+    }
+    s.phase = 'playing';
+  }
   if (s.phase !== 'playing') return;
   const module = serverGames[match.game];
+  const roster = matchRoster(s, match.alliances);
+  if (module.nextDeadline) {
+    const final = module.advance(match.runtime, roster, now);
+    if (final) finish(s, final.result, final.winners, now, scale);
+    return;
+  }
   const tickLength = Math.max(1, Math.round(scale * 1000));
   const tick = Math.floor((now - match.startedAt) / tickLength);
-  const roster = seatsFor(s.config.category).map(seat => ({ ...seat, seat: seat.id, allegiance: match.alliances[seat.id] }));
   const bots = roster.filter(seat => s.players[seat.id].bot && !s.players[seat.id].left);
   while (match.tick < tick) {
-    for (const bot of bots) module.playBot(match.runtime, bot);
-    const final = module.advance(match.runtime, roster);
+    for (const bot of bots) module.playBot?.(match.runtime, bot);
     match.tick++;
+    const final = module.advance(match.runtime, roster, match.startedAt + match.tick * tickLength);
     if (final) {
       finish(s, final.result, final.winners, match.startedAt + match.tick * tickLength, scale);
       break;
@@ -276,13 +328,13 @@ export function advance(s: LobbyState, now: number, scale: number) {
   }
 }
 
-export function action(s: LobbyState, id: string, matchId: unknown, intent: unknown) {
+export function action(s: LobbyState, id: string, matchId: unknown, intent: unknown, now: number) {
   const match = s.match;
   const mine = member(s, id);
-  if (!match || s.phase !== 'playing' || matchId !== match.id || !mine || typeof intent !== 'string') fail('That action does not belong to the active match.');
+  if (!match || s.phase !== 'playing' || matchId !== match.id || !mine) fail('That action does not belong to the active match.');
   if (mine[1].awaySince !== null) fail('Reconnect to your station to act.');
   const seat = seatsFor(s.config.category).find(seat => seat.id === mine[0])!;
-  const error = serverGames[match.game].act(match.runtime, { ...seat, seat: seat.id, allegiance: match.alliances[seat.id] }, intent);
+  const error = serverGames[match.game].act(match.runtime, { ...seat, seat: seat.id, allegiance: match.alliances[seat.id] }, intent, now);
   if (error) throw new HttpError(422, 'action_rejected', error);
 }
 
@@ -319,8 +371,14 @@ export function view(s: LobbyState, id: string, now: number): LobbyView | undefi
     }),
     code: s.host === id && s.config.mode !== 'practice' ? s.code : undefined,
     loadingSeconds: s.phase === 'loading' && match ? Math.max(0, Math.ceil((match.readyAt - now) / 1000)) : undefined,
+    preparation: s.phase === 'loading' && match?.preparation ? {
+      loaded: match.preparation.ready.length,
+      required: present(s).filter(player => !player.bot).length,
+      me: match.preparation.ready.includes(id),
+    } : undefined,
     matchId: match?.id,
-    game: s.phase === 'playing' && match ? serverGames[match.game].view(match.runtime, { ...own, seat: own.id, allegiance: match.alliances[own.id] }) : undefined,
+    selectedGame: match?.game ?? (s.phase === 'completed' || s.phase === 'results' ? s.result?.game.gameId : undefined),
+    game: s.phase === 'playing' && match ? serverGames[match.game].view(match.runtime, { ...own, seat: own.id, allegiance: match.alliances[own.id] }, now) : undefined,
     result: s.phase === 'results' ? s.result : undefined,
     reason: s.reason,
     chat: s.chat.filter(message => message.team === own.team),
@@ -328,8 +386,15 @@ export function view(s: LobbyState, id: string, now: number): LobbyView | undefi
 }
 
 export function deadline(s: LobbyState, now: number, scale: number) {
-  if (s.phase === 'loading') return s.match!.readyAt;
-  if (s.phase === 'playing') return s.match!.startedAt + (s.match!.tick + 1) * Math.max(1, Math.round(scale * 1000));
+  if (s.phase === 'loading') {
+    const match = s.match!;
+    return clientsReady(s, match) ? match.readyAt : match.preparation!.expiresAt;
+  }
+  if (s.phase === 'playing') {
+    const match = s.match!;
+    return serverGames[match.game].nextDeadline?.(match.runtime)
+      ?? match.startedAt + (match.tick + 1) * Math.max(1, Math.round(scale * 1000));
+  }
   if (!isWaiting(s)) return s.deadline;
   const humanDeadlines = present(s).flatMap(p => p.awaySince === null || p.bot ? [] : [p.awaySince + emptyLifetime]);
   const host = member(s, s.host)?.[1];

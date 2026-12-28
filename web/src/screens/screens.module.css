@@ -250,3 +250,27 @@
 .musicRouting > div { display: grid; gap: var(--s-2); }
 .musicRouting h3 { margin: 0; font-family: var(--f-display); font-size: var(--t-xl); text-transform: uppercase; }
 .musicRouting p { margin: 0; color: var(--dust); font-size: var(--t-sm); }
+
+.coverArt {
+  display: inline-grid;
+  place-items: center;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  flex: none;
+  width: var(--cover-size);
+  height: var(--cover-size);
+  background:
+    var(--paper-grain),
+    linear-gradient(145deg, color-mix(in srgb, var(--accent) 15%, var(--slab)), var(--char) 72%);
+  border: 1px solid var(--steel);
+  border-bottom-color: var(--accent);
+}
+.coverArt[data-hero='true'] {
+  width: min(100%, 280px);
+  height: 112px;
+  background:
+    var(--paper-grain),
+    repeating-linear-gradient(145deg, transparent 0 14px, var(--arena-shade) 14px 15px),
+    radial-gradient(ellipse at center, color-mix(in srgb, var(--accent) 25%, var(--slab)), var(--char) 70%);
+}

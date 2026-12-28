@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import WebSocket from 'ws';
 import { startDevServer } from '../dev/server';
-import { seatsFor } from '../shared/src/arcade/catalog';
-import type { LobbyView } from '../shared/src/arcade/protocol';
+import { formats, gameCatalog, gamesFor, seatsFor, type CategoryId } from '../shared/src/arcade/catalog';
+import type { LobbyView, RoundGameView } from '../shared/src/arcade/protocol';
+import { GAME_IDS } from '../shared/src/types';
+import { DECODE_PUZZLES } from '../shared/src/games/decodeLibrary';
 import { Client } from './support/client';
 
 const seats = seatsFor('sabotage');
@@ -176,4 +178,169 @@ test('public directory, host handover, targeted CALLØUTS, and solo practice in 
     assert.equal(final.players.length, 10);
   }
   assert.equal((await host.api('GET', '/api/play/records')).data.records.length, 0);
+});
+
+test('every original game runs through the competitive arcade in both supported formats', async t => {
+  const server = await startDevServer({ timeScale: 0.05, quiet: true });
+  const sockets: Awaited<ReturnType<typeof monitor>>[] = [];
+  t.after(async () => { await Promise.all(sockets.map(socket => socket.close())); await server.close(); });
+  const players = await Promise.all([0, 1, 2, 3].map(i => Client.register(server.url, 'library_' + i)));
+  const [host] = players;
+  const catalog = await host.api('GET', '/api/play/games');
+  assert.deepEqual(new Set(catalog.data.games.map((game: { id: string }) => game.id)), new Set([...GAME_IDS, 'meltdown']));
+  assert.deepEqual(gamesFor('duel').map(game => game.id), [...GAME_IDS]);
+  assert.deepEqual(gamesFor('ffa').map(game => game.id), [...GAME_IDS]);
+  assert.deepEqual(gamesFor('sabotage').map(game => game.id), ['meltdown']);
+  assert.equal((await host.api('POST', '/api/play/lobbies', { category: 'duel', mode: 'practice', pool: ['decode'] })).status, 400);
+
+  for (const category of ['duel', 'ffa'] as const satisfies readonly CategoryId[]) {
+    const participants = players.slice(0, formats[category].competitors);
+    const created = await host.api('POST', '/api/play/lobbies', { category, mode: 'private', pool: 'all' });
+    assert.equal(created.status, 201, JSON.stringify(created.data));
+    const id = created.data.id;
+    const endpoint = apiPath(id);
+    const initial = (await host.api('GET', endpoint)).data.view as LobbyView;
+    assert.deepEqual(initial.pool, [...GAME_IDS]);
+    const room = await monitor(host, id);
+    sockets.push(room);
+    assert.equal((await host.api('POST', endpoint, { type: 'start' })).status, 409);
+    for (const player of participants.slice(1)) {
+      assert.equal((await player.api('POST', '/api/play/join', { code: initial.code })).status, 200);
+    }
+    const views = [room, ...await Promise.all(participants.slice(1).map(player => monitor(player, id)))];
+    sockets.push(...views.slice(1));
+    await until(() => room.latest?.seats.every(seat => seat.player?.connected) ? true : undefined, 'all seats connected');
+
+    for (const gameId of GAME_IDS) {
+      const edit = await host.api('POST', endpoint, { type: 'pool', pool: [gameId] });
+      assert.equal(edit.status, 200, JSON.stringify(edit.data));
+      for (const player of participants) {
+        assert.equal((await player.api('POST', endpoint, { type: 'ready', ready: true })).status, 200);
+      }
+      const launch = await host.api('POST', endpoint, { type: 'start' });
+      assert.equal(launch.status, 200, JSON.stringify(launch.data));
+      assert.equal(launch.data.view.selectedGame, gameId);
+      const matchId: string = launch.data.view.matchId;
+      let lastRound = 0;
+      let accepted = 0;
+      while (true) {
+        const snapshot = await until(() => {
+          const current = room.latest;
+          if (current?.result?.id === matchId) return current;
+          const live = current?.game;
+          return current?.matchId === matchId && live?.gameId === gameId
+            && live.phase === 'round' && live.stage.round > lastRound ? current : undefined;
+        }, category + ' ' + gameId + ' next round');
+        if (snapshot.result) break;
+        const live = snapshot.game as RoundGameView;
+        lastRound = live.stage.round;
+        const submit = (player: Client, input: unknown, round = lastRound) =>
+          player.api('POST', endpoint, { type: 'action', matchId, action: { round, input } });
+
+        let answer: string | undefined;
+        if (gameId === 'decode' || gameId === 'speedrun') {
+          // Test-only fixture access. The public board must lack these server fields.
+          const state = server.env.ARCADE.states.get(id)!;
+          const persisted = await state.storage.get<{ match: { runtime: { board: { puzzleIndex: number; task: { answer: string } } } } }>('lobby');
+          const board = persisted!.match.runtime.board;
+          answer = gameId === 'decode' ? DECODE_PUZZLES[board.puzzleIndex].answer : board.task.answer;
+          assert.equal(Object.hasOwn(live.stage.public as object, 'puzzleIndex'), false);
+          assert.equal(Object.hasOwn((live.stage.public as any).task ?? {}, 'answer'), false);
+          assert.equal(live.stage.reveal, null);
+        }
+        if (gameId === 'zero-hour') {
+          assert.equal((await submit(host, { value: 21 }, 0)).status, 422);
+          assert.equal((await submit(host, { value: 1000 })).status, 422);
+          assert.equal((await submit(host, { value: 21 })).status, 200);
+          accepted++;
+          const guest = await until(() => {
+            const game = views[1].latest?.game;
+            return game?.gameId === 'zero-hour' && game.stage.submittedCount === 1 ? game : undefined;
+          }, 'private number projection');
+          assert.equal((guest.me.private as { value: number | null }).value, null);
+          assert.equal(Object.hasOwn(guest.stage.public as object, 'values'), false);
+        }
+
+        for (const [index, player] of participants.entries()) {
+          if (index === 0 && gameId === 'zero-hour') continue;
+          const active = views[index].latest?.game as RoundGameView | undefined;
+          if (active?.phase !== 'round' || active.stage.round !== lastRound || active.me.status !== 'alive') continue;
+          const hand = active.me.private as { number?: number } | null;
+          const inputs = {
+            'guess-color': { color: ['red', 'green', 'blue', 'white'][index] },
+            'zero-hour': { value: 35 + index },
+            'high-low': { type: 'call', side: (hand?.number ?? 0) >= 50 ? 'high' : 'low' },
+            decode: { guess: answer }, 'suited-up': { suit: ['spade', 'diamond', 'club', 'heart'][index] },
+            'pressure-cooker': { type: 'cashout' }, speedrun: { answer },
+            flood: { platform: index % (live.stage.public as any).platforms },
+            'wrong-way': { route: ['left', 'up', 'right', 'down'][index] },
+          };
+          const submitted = await submit(player, inputs[gameId]);
+          assert.equal(submitted.status, 200, category + ' ' + gameId + ' ' + JSON.stringify(submitted.data));
+          accepted++;
+        }
+      }
+      assert.ok(accepted > 0, 'at least one verified action for ' + gameId);
+      const final = room.latest!.result!;
+      assert.equal(final.game.gameId, gameId);
+      assert.equal(final.game.schema, 'arcade.rounds.result.v1');
+      if (final.game.gameId === 'meltdown') throw new Error('Wrong game result');
+      assert.equal(new Set(final.game.ranking).size, participants.length);
+      assert.equal(final.players.length, participants.length);
+      assert.equal(final.players.filter(player => player.won).length, final.game.winners.length);
+      assert.deepEqual(final.players.map(player => player.allegiance), participants.map(() => undefined));
+      assert.equal((await host.api('POST', endpoint, { type: 'rematch' })).status, 200);
+      await until(() => room.latest?.phase === 'ready' && room.latest?.seats.every(seat => !seat.player?.ready) ? true : undefined, 'rematch readiness reset');
+    }
+    await Promise.all(views.map(view => view.close()));
+  }
+  const records = await host.api('GET', '/api/play/records');
+  assert.deepEqual(new Set(records.data.games.map((row: { gameId: string }) => row.gameId)), new Set(GAME_IDS));
+  assert.equal(records.data.games.length, GAME_IDS.length * 2);
+  assert.equal(records.data.records.reduce((sum: number, row: { played: number }) => sum + row.played, 0), GAME_IDS.length * 2);
+  assert.ok(GAME_IDS.every(id => gameCatalog[id].categories.length === 2));
+});
+
+test('synchronized launch waits for each client and recovers after a load timeout', async t => {
+  const server = await startDevServer({ timeScale: 0.05, quiet: true });
+  const sockets: Awaited<ReturnType<typeof monitor>>[] = [];
+  t.after(async () => { await Promise.all(sockets.map(socket => socket.close())); await server.close(); });
+  const [host, guest] = await Promise.all([0, 1].map(i => Client.register(server.url, 'loading_' + i)));
+  const created = await host.api('POST', '/api/play/lobbies', { category: 'duel', mode: 'public', pool: ['zero-hour', 'high-low'] });
+  assert.equal(created.status, 201);
+  const id = created.data.id;
+  const endpoint = apiPath(id);
+  assert.equal((await guest.api('POST', '/api/play/join', { id })).status, 200);
+  sockets.push(...await Promise.all([host, guest].map(player => monitor(player, id))));
+  const [owner, visitor] = sockets;
+  const ready = async () => {
+    for (const player of [host, guest]) {
+      assert.equal((await player.api('POST', endpoint, { type: 'ready', ready: true })).status, 200);
+    }
+    const started = await host.api('POST', endpoint, { type: 'start', synchronize: true });
+    assert.equal(started.status, 200);
+    assert.ok(['zero-hour', 'high-low'].includes(started.data.view.selectedGame));
+    return started.data.view.matchId as string;
+  };
+  const acknowledge = (player: Client, matchId: string) => player.api('POST', endpoint, { type: 'prepared', matchId });
+  const first = await ready();
+  assert.equal((await acknowledge(host, 'wrong-match')).status, 409);
+  assert.equal((await acknowledge(host, first)).status, 200);
+  assert.equal((await acknowledge(host, first)).status, 200);
+  await until(() => visitor.latest?.preparation?.loaded === 1 ? true : undefined, 'one preparation');
+  assert.equal(visitor.latest!.preparation?.me, false);
+  await pause(280);
+  assert.equal(owner.latest?.phase, 'loading');
+  assert.equal(owner.latest?.game, undefined);
+  await until(() => owner.latest?.reason?.includes('finish loading') ? true : undefined, 'loading timeout');
+  assert.equal(owner.latest?.phase, 'ready');
+  assert.ok(owner.latest?.seats.every(seat => !seat.player?.ready));
+
+  const next = await ready();
+  assert.notEqual(first, next);
+  assert.equal((await acknowledge(guest, first)).status, 409);
+  assert.equal((await acknowledge(guest, next)).status, 200);
+  assert.equal((await acknowledge(host, next)).status, 200);
+  const playing = await until(() => owner.latest?.phase === 'playing' && owner.latest.matchId === next ? owner.latest : undefined, 'synchronized match');
+  assert.equal(playing.selectedGame, playing.game?.gameId);
 });
