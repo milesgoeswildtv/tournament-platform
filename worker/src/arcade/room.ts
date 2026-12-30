@@ -1,5 +1,6 @@
 import type { ArcadePlayer } from '../../../shared/src/arcade/protocol';
 import { timeScale, type Env } from '../env';
+import { deliverNetworkMatch } from './network-events';
 import { HttpError, json, readJson } from '../http';
 import {
   action, advance, changePool, close, connection, createLobby, deadline, isWaiting, launch, leave, member,
@@ -252,6 +253,7 @@ export class ArcadeRoom {
         INSERT OR IGNORE INTO arcade_result_players (match_id, player_id, role, outcome) VALUES (?, ?, ?, ?)`)
         .bind(r.id, player.id, player.role, player.left ? 'left' : player.won ? 'win' : r.outcome === 'decisive' ? 'loss' : 'draw')),
     ]);
+    await deliverNetworkMatch(this.env, r, s.config.category);
     await this.ctx.storage.put('archived', r.id);
     this.archived = r.id;
   }
