@@ -21,6 +21,8 @@ export interface Env {
   CRASHOUT_IDENTITY_API_URL?: string;
   /** Server-only credential shared with the Crashout account-link gateway. */
   CRASHOUT_SHYST_ADAPTER_KEY?: string;
+  CRASHOUT_ARCADE_PROGRESS?: string;
+  CRASHOUT_NETWORK_EVENTS_URL?: string;
   /** Optional gateway override for isolated staging and integration tests. */
   CRASHOUT_LINK_GATEWAY_URL?: string;
   TELEGRAM_BOT_TOKEN?: string;

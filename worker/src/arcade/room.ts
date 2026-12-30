@@ -1,5 +1,6 @@
-import type { ArcadePlayer } from '../../../shared/src/arcade/protocol';
+import type { ArcadePlayer, ArcadeResult } from '../../../shared/src/arcade/protocol';
 import { timeScale, type Env } from '../env';
+import { deliverNetworkMatch } from './network-events';
 import { HttpError, json, readJson } from '../http';
 import {
   action, advance, changePool, close, connection, createLobby, deadline, isWaiting, launch, leave, member,
@@ -7,6 +8,9 @@ import {
 } from './lobby';
 
 interface Attachment { user: string }
+interface ProgressDelivery { result: ArcadeResult; category: string; nextAttempt: number }
+const progressOutbox = 'network-progress';
+const progressRetryMs = 10_000;
 
 export class ArcadeRoom {
   private state?: LobbyState;
@@ -187,10 +191,12 @@ export class ArcadeRoom {
 
   alarm() {
     return this.run(async () => {
-      if (!this.state) return;
       const now = Date.now();
-      advance(this.state, now, this.scale);
-      await this.commit(now);
+      if (this.state) {
+        advance(this.state, now, this.scale);
+        await this.commit(now);
+      }
+      await this.flushProgress(now);
     });
   }
 
@@ -218,9 +224,11 @@ export class ArcadeRoom {
         await this.ctx.storage.delete('archived');
         await this.ctx.storage.deleteAlarm();
         this.state = undefined;
+        await this.scheduleProgress(now);
         return;
       }
       await this.publish(s, now);
+      await this.scheduleProgress(now);
     } catch (error) {
       await this.ctx.storage.setAlarm(now + 1000);
       console.error('Arcade index will retry', error instanceof Error ? error.name : 'unknown');
@@ -241,6 +249,34 @@ export class ArcadeRoom {
     this.index = fingerprint;
   }
 
+  private async scheduleProgress(now: number) {
+    const deliveries = await this.ctx.storage.get<ProgressDelivery[]>(progressOutbox);
+    if (!deliveries?.length) return;
+    const next = Math.max(now + 1, Math.min(...deliveries.map(entry => entry.nextAttempt)));
+    const alarm = await this.ctx.storage.getAlarm();
+    if (alarm === null || next < alarm) await this.ctx.storage.setAlarm(next);
+  }
+
+  private async flushProgress(now: number) {
+    const batch = await this.ctx.storage.get<ProgressDelivery[]>(progressOutbox);
+    if (!batch?.length) return;
+    const remaining: ProgressDelivery[] = [];
+    await Promise.all(batch.map(async entry => {
+      if (entry.nextAttempt > now) {
+        remaining.push(entry);
+        return;
+      }
+      try {
+        await deliverNetworkMatch(this.env, entry.result, entry.category);
+      } catch {
+        remaining.push({ ...entry, nextAttempt: now + progressRetryMs });
+      }
+    }));
+    if (remaining.length) await this.ctx.storage.put(progressOutbox, remaining);
+    else await this.ctx.storage.delete(progressOutbox);
+    await this.scheduleProgress(Date.now());
+  }
+
   private async archive(s: LobbyState) {
     const r = s.result;
     if (!r || this.archived === r.id) return;
@@ -252,7 +288,15 @@ export class ArcadeRoom {
         INSERT OR IGNORE INTO arcade_result_players (match_id, player_id, role, outcome) VALUES (?, ?, ?, ?)`)
         .bind(r.id, player.id, player.role, player.left ? 'left' : player.won ? 'win' : r.outcome === 'decisive' ? 'loss' : 'draw')),
     ]);
-    await this.ctx.storage.put('archived', r.id);
+    if (this.env.CRASHOUT_ARCADE_PROGRESS === '1' && this.env.CRASHOUT_SHYST_ADAPTER_KEY && !r.practice) {
+      const pending = await this.ctx.storage.get<ProgressDelivery[]>(progressOutbox) ?? [];
+      await this.ctx.storage.put({
+        archived: r.id,
+        [progressOutbox]: [...pending, { result: r, category: s.config.category, nextAttempt: Date.now() + 1000 }],
+      });
+    } else {
+      await this.ctx.storage.put('archived', r.id);
+    }
     this.archived = r.id;
   }
 }
