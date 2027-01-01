@@ -1,6 +1,6 @@
 // These destinations are owned by CrashØut Network. The existing Worker
 // remains the sole entry point for the arcade's registered sign-in flow.
-const origin = 'https://crashout-network.pages.dev';
+const origin = 'https://crashout.games';
 
 export const network = {
   afterhours: origin + '/hangout',
